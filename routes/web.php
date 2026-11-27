@@ -53,8 +53,20 @@ try {
 // ROUTE DEFINITIONS
 // =====================================================
 
-// Dynamic robots.txt — emits active domain sitemap URL instead of hardcoded apps.iamjos.id
-Route::get('/robots.txt', function () {
+// Dynamic robots.txt — blocks indexing on staging.* / APP_ENV=staging, else emits active domain sitemap URL
+Route::get('/robots.txt', function (\Illuminate\Http\Request $request) {
+    if (\App\Http\Middleware\StagingEnvironmentShield::isStaging($request)) {
+        $content = implode("\n", [
+            'User-agent: *',
+            'Disallow: /',
+            '',
+        ]);
+
+        return response($content, 200)
+            ->header('Content-Type', 'text/plain; charset=UTF-8')
+            ->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    }
+
     $sitemapUrl = url('/sitemap.xml');
     $content = implode("\n", [
         'User-agent: *',
@@ -508,6 +520,9 @@ Route::get('/', [PortalController::class, 'index'])->name('portal.home');
                     Route::get('/issues', [ProductionWorkflowController::class, 'getIssues'])->name('issues.list');
                     Route::prefix('{submission}/publication')->name('publication.')->group(function () {
                         Route::get('/', [PublicationController::class, 'show'])->name('show');
+                        Route::post('/version', [PublicationController::class, 'createVersion'])->name('version.store');
+                        Route::get('/version/{publication}', [PublicationController::class, 'showVersion'])->name('version.show');
+                        Route::get('/keywords', [\App\Http\Controllers\KeywordController::class, 'index'])->name('keywords.search');
                         Route::post('/title', [PublicationController::class, 'updateTitleAbstract'])->name('title.update');
                         Route::post('/metadata', [PublicationController::class, 'updateMetadata'])->name('metadata.update');
                         Route::post('/references', [PublicationController::class, 'updateReferences'])->name('references.update');

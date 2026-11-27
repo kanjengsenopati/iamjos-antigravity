@@ -44,7 +44,59 @@ class SubmissionAuthor extends Model
         'sort_order' => 'integer',
         'is_corresponding' => 'boolean',
         'is_primary_contact' => 'boolean',
+        'include_in_browse' => 'boolean',
     ];
+
+    /**
+     * Keep OJS 3.x canonical name columns (given_name / family_name) synchronized
+     * with legacy columns (first_name / last_name / name) on every save.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $author): void {
+            $givenDirty = $author->isDirty('given_name');
+            $firstDirty = $author->isDirty('first_name');
+            $familyDirty = $author->isDirty('family_name');
+            $lastDirty = $author->isDirty('last_name');
+
+            $given = match (true) {
+                $givenDirty => trim((string) ($author->attributes['given_name'] ?? '')),
+                $firstDirty => trim((string) ($author->attributes['first_name'] ?? '')),
+                default => trim((string) (($author->attributes['given_name'] ?? '') ?: ($author->attributes['first_name'] ?? ''))),
+            };
+
+            $family = match (true) {
+                $familyDirty => trim((string) ($author->attributes['family_name'] ?? '')),
+                $lastDirty => trim((string) ($author->attributes['last_name'] ?? '')),
+                default => trim((string) (($author->attributes['family_name'] ?? '') ?: ($author->attributes['last_name'] ?? ''))),
+            };
+
+            if ($given === '' && $family === '' && !empty($author->attributes['name'])) {
+                $parts = preg_split('/\s+/u', trim((string) $author->attributes['name'])) ?: [];
+                if (count($parts) >= 2) {
+                    $family = (string) array_pop($parts);
+                    $given = implode(' ', $parts);
+                } elseif (count($parts) === 1) {
+                    $given = $parts[0];
+                }
+            }
+
+            if ($given !== '' || $givenDirty || $firstDirty) {
+                $author->attributes['given_name'] = $given;
+                $author->attributes['first_name'] = $given;
+            }
+
+            if ($family !== '' || $familyDirty || $lastDirty) {
+                $author->attributes['family_name'] = $family;
+                $author->attributes['last_name'] = $family;
+            }
+
+            $composed = trim("{$given} {$family}");
+            if ($composed !== '' && (empty($author->attributes['name']) || $givenDirty || $firstDirty || $familyDirty || $lastDirty)) {
+                $author->attributes['name'] = $composed;
+            }
+        });
+    }
 
     // =====================================================
     // RELATIONSHIPS
@@ -84,6 +136,14 @@ class SubmissionAuthor extends Model
     public function scopeCorresponding($query)
     {
         return $query->where('is_corresponding', true);
+    }
+
+    /**
+     * Scope to order by position
+     */
+    public function scopeOrdered($query)
+    {
+        return $query->orderBy('sort_order');
     }
 
     /**
@@ -226,11 +286,40 @@ class SubmissionAuthor extends Model
     }
 
     /**
+     * Canonical given name (prefers OJS 3.x given_name, falls back to legacy first_name).
+     */
+    public function getEffectiveGivenNameAttribute(): string
+    {
+        return trim((string) ($this->given_name ?: ($this->first_name ?? '')));
+    }
+
+    /**
+     * Canonical family name (prefers OJS 3.x family_name, falls back to legacy last_name).
+     */
+    public function getEffectiveFamilyNameAttribute(): string
+    {
+        return trim((string) ($this->family_name ?: ($this->last_name ?? '')));
+    }
+
+    /**
+     * Canonical full name across all citation, SEO, and export consumers.
+     */
+    public function getFullNameAttribute(): string
+    {
+        $composed = trim($this->effective_given_name . ' ' . $this->effective_family_name);
+        if ($composed !== '') {
+            return $composed;
+        }
+
+        return trim((string) ($this->preferred_public_name ?: ($this->name ?? '')));
+    }
+
+    /**
      * Get display name with affiliation
      */
     public function getDisplayNameAttribute(): string
     {
-        $display = $this->name;
+        $display = $this->full_name ?: (string) $this->name;
 
         if ($this->affiliation) {
             $display .= " ({$this->affiliation})";

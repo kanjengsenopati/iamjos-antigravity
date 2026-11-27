@@ -57,6 +57,122 @@
     $resolvedAuthorName = $primaryAuthorObj?->name 
         ?: (trim(($primaryAuthorObj?->given_name ?? '') . ' ' . ($primaryAuthorObj?->family_name ?? '')) 
         ?: ($submission->author?->full_name ?? 'Author'));
+
+    $isAuthorViewFlag = (bool) ($isAuthorView ?? false);
+    $publication = null;
+    $pubStatus = 1;
+    $pubAuthors = collect();
+    $pubVersions = collect();
+    $pubGalleys = collect();
+    $initialPubState = null;
+    $publicationUrls = [];
+
+    if (!$isAuthorViewFlag) {
+        $requestedVersionId = request()->query('version');
+        $publication = ($requestedVersionId ? $submission->publications->firstWhere('id', $requestedVersionId) : null)
+            ?? ($submission->currentPublication ?? $submission->getOrCreatePublication());
+        $publication->loadMissing(['authors', 'issue', 'section']);
+        $pubStatus = (int) ($publication->status ?? 1);
+
+        $authorCollection = ($publication->authors && $publication->authors->isNotEmpty())
+            ? $publication->authors
+            : $submission->authors->whereNull('publication_id')->values();
+
+        $pubAuthors = $authorCollection->map(fn($a) => [
+            'id' => $a->id,
+            'name' => $a->full_name ?: $a->name,
+            'email' => $a->email ?? '',
+            'orcid' => $a->orcid ?? '',
+            'orcid_url' => $a->orcid_url ?? '',
+            'affiliation' => $a->affiliation ?? '',
+            'country' => $a->country ?? '',
+            'is_corresponding' => (bool) ($a->is_corresponding ?? false),
+            'include_in_browse' => (bool) ($a->include_in_browse ?? true),
+            'given_name' => $a->effective_given_name ?: ($a->given_name ?? $a->first_name ?? ''),
+            'family_name' => $a->effective_family_name ?: ($a->family_name ?? $a->last_name ?? ''),
+            'user_group_id' => $a->user_group_id ?? 'author',
+        ])->values();
+
+        $pubVersions = $submission->publications
+            ->sortByDesc('version')
+            ->map(fn($p) => [
+                'id' => $p->id,
+                'version' => (int) $p->version,
+                'status' => (int) $p->status,
+                'status_label' => $p->status_label,
+                'date_published' => $p->date_published?->format('Y-m-d'),
+                'issue_identifier' => $p->issue?->identifier,
+            ])->values();
+
+        $pubGalleys = $submission->galleys->map(fn($g) => [
+            'id' => $g->id,
+            'label' => $g->label,
+            'label_color' => $g->label_color,
+            'label_icon' => $g->label_icon,
+            'locale' => $g->locale,
+            'locale_name' => $g->locale_name,
+            'url_path' => $g->url_path,
+            'url_remote' => $g->url_remote,
+            'is_remote' => (bool) $g->is_remote,
+            'download_url' => $g->download_url,
+            'file_name' => $g->file?->file_name,
+            'file_size_kb' => $g->file ? number_format($g->file->file_size / 1024, 0) : null,
+        ])->values();
+
+        $pubIssue = $publication->issue;
+        $initialPubState = [
+            'id' => $publication->id,
+            'version' => (int) ($publication->version ?? 1),
+            'status' => $pubStatus,
+            'status_label' => $publication->status_label,
+            'title' => $publication->title ?? $submission->title ?? '',
+            'subtitle' => $publication->subtitle ?? $submission->subtitle ?? '',
+            'abstract' => $publication->abstract ?? $submission->abstract ?? '',
+            'keywords' => $submission->keywords->pluck('content')->values()->toArray(),
+            'references' => $publication->references ?? $submission->references ?? '',
+            'issue_id' => $publication->issue_id,
+            'issue_identifier' => $pubIssue?->identifier,
+            'issue_is_published' => $pubIssue ? (bool) ($pubIssue->is_published || $pubIssue->published_at) : false,
+            'section_id' => $publication->section_id ?? $submission->section_id ?? '',
+            'pages' => $publication->pages ?? '',
+            'date_published' => $publication->date_published?->format('Y-m-d') ?? '',
+            'url_path' => $publication->url_path ?? '',
+            'cover_image_url' => $publication->cover_image_path ? Storage::url($publication->cover_image_path) : '',
+            'has_cover_image' => (bool) $publication->cover_image_path,
+            'copyright_holder' => $publication->copyright_holder ?? '',
+            'copyright_year' => $publication->copyright_year ?? (int) date('Y'),
+            'license_url' => $publication->license_url ?? '',
+            'funding_info' => is_array($publication->funding_info) ? $publication->funding_info : [],
+            'doi' => $publication->doi ?? '',
+            'doi_suffix' => $publication->doi_suffix ?? '',
+        ];
+
+        $publicationUrls = [
+            'show' => route('journal.workflow.publication.show', ['journal' => $journal->slug, 'submission' => $submission]),
+            'sections' => route('journal.workflow.publication.sections.list', ['journal' => $journal->slug, 'submission' => $submission]),
+            'versionStore' => route('journal.workflow.publication.version.store', ['journal' => $journal->slug, 'submission' => $submission]),
+            'versionShowTemplate' => route('journal.workflow.publication.version.show', ['journal' => $journal->slug, 'submission' => $submission, 'publication' => '__PUB_ID__']),
+            'titleUpdate' => route('journal.workflow.publication.title.update', ['journal' => $journal->slug, 'submission' => $submission]),
+            'metadataUpdate' => route('journal.workflow.publication.metadata.update', ['journal' => $journal->slug, 'submission' => $submission]),
+            'referencesUpdate' => route('journal.workflow.publication.references.update', ['journal' => $journal->slug, 'submission' => $submission]),
+            'licenseUpdate' => route('journal.workflow.publication.license.update', ['journal' => $journal->slug, 'submission' => $submission]),
+            'issueAssign' => route('journal.workflow.publication.issue.assign', ['journal' => $journal->slug, 'submission' => $submission]),
+            'coverDelete' => route('journal.workflow.publication.cover-image.delete', ['journal' => $journal->slug, 'submission' => $submission]),
+            'unschedule' => route('journal.workflow.publication.unschedule', ['journal' => $journal->slug, 'submission' => $submission]),
+            'publish' => route('journal.workflow.publication.publish', ['journal' => $journal->slug, 'submission' => $submission]),
+            'unpublish' => route('journal.workflow.publication.unpublish', ['journal' => $journal->slug, 'submission' => $submission]),
+            'contributorStore' => route('journal.workflow.publication.contributor.store', ['journal' => $journal->slug, 'submission' => $submission]),
+            'contributorUpdateTemplate' => route('journal.workflow.publication.contributor.update', ['journal' => $journal->slug, 'submission' => $submission, 'author' => '__AUTHOR_ID__']),
+            'contributorDestroyTemplate' => route('journal.workflow.publication.contributor.destroy', ['journal' => $journal->slug, 'submission' => $submission, 'author' => '__AUTHOR_ID__']),
+            'contributorsReorder' => route('journal.workflow.publication.contributors.reorder', ['journal' => $journal->slug, 'submission' => $submission]),
+            'doiAssign' => route('journal.workflow.publication.doi.assign', ['journal' => $journal->slug, 'submission' => $submission]),
+            'doiClear' => route('journal.workflow.publication.doi.clear', ['journal' => $journal->slug, 'submission' => $submission]),
+            'doiSuffix' => route('journal.workflow.publication.doi.suffix', ['journal' => $journal->slug, 'submission' => $submission]),
+            'galleyStore' => route('journal.workflow.galley.store', ['journal' => $journal->slug, 'submission' => $submission]),
+            'galleyUpdateTemplate' => route('journal.workflow.galley.update', ['journal' => $journal->slug, 'submission' => $submission, 'galley' => '__GALLEY_ID__']),
+            'galleyDestroyTemplate' => route('journal.workflow.galley.destroy', ['journal' => $journal->slug, 'submission' => $submission, 'galley' => '__GALLEY_ID__']),
+        ];
+    }
 @endphp
 
 <x-app-layout>
@@ -81,57 +197,1171 @@
 
     <script>
         window.submissionWorkflowConfig = {
-            defaultStage: @js($defaultStage),
-            stageId: @js($submission->stage_id ?? 1),
-            currentReviewRound: @js($submission->currentReviewRound()?->round ?? 1),
-            maxReviewRound: @js($submission->reviewRounds()->max('round') ?? 1),
-            authorName: @js($resolvedAuthorName),
-            journalName: @js($journal->name),
-            submissionTitle: @js($submission->title),
-            promotableFilesUrl: @js(route('journal.workflow.promotable-files', ['journal' => $journal->slug, 'submission' => $submission->slug])),
-            revisionFilesUrl: @js(route('journal.workflow.revision-files', ['journal' => $journal->slug, 'submission' => $submission->slug])),
-            searchReviewersUrl: @js(route('journal.workflow.reviewers.search', $journal->slug)),
-            uploadImageUrl: @js(route('journal.discussion.upload-image', ['journal' => $journal->slug])),
-            uploadFileUrl: @js(route('journal.discussion.upload-file', $journal->slug)),
-            availableFilesUrl: @js(route('journal.workflow.available-files', ['journal' => $journal->slug, 'submission' => $submission->slug])),
-            reviewerAttachmentsUrl: @js(route('journal.workflow.reviewer-attachments', ['journal' => $journal->slug, 'submission' => $submission->slug])),
-            uploadDecisionFileUrl: @js(route('journal.workflow.upload-decision-file', ['journal' => $journal->slug, 'submission' => $submission->slug])),
-            csrfToken: @js(csrf_token()),
-            firstAuthorName: @js($resolvedAuthorName),
-            submissionCode: @js($submission->submission_code ?? ''),
-            potentialEditors: @js($potentialEditors),
-            potentialParticipants: @js($potentialParticipants),
-            emailTemplates: @js($renderedEmailTemplates ?? [])
+            defaultStage: {!! json_encode($defaultStage) !!},
+            stageId: {!! json_encode($submission->stage_id ?? 1) !!},
+            currentReviewRound: {!! json_encode($submission->currentReviewRound()?->round ?? 1) !!},
+            maxReviewRound: {!! json_encode($submission->reviewRounds()->max('round') ?? 1) !!},
+            authorName: {!! json_encode($resolvedAuthorName) !!},
+            journalName: {!! json_encode($journal->name) !!},
+            journalSlug: {!! json_encode($journal->slug) !!},
+            submissionTitle: {!! json_encode($submission->title) !!},
+            promotableFilesUrl: {!! json_encode(route('journal.workflow.promotable-files', ['journal' => $journal->slug, 'submission' => $submission])) !!},
+            revisionFilesUrl: {!! json_encode(route('journal.workflow.revision-files', ['journal' => $journal->slug, 'submission' => $submission])) !!},
+            searchReviewersUrl: {!! json_encode(route('journal.workflow.reviewers.search', $journal->slug)) !!},
+            uploadImageUrl: {!! json_encode(route('journal.discussion.upload-image', ['journal' => $journal->slug])) !!},
+            uploadFileUrl: {!! json_encode(route('journal.discussion.upload-file', $journal->slug)) !!},
+            availableFilesUrl: {!! json_encode(route('journal.workflow.available-files', ['journal' => $journal->slug, 'submission' => $submission])) !!},
+            reviewerAttachmentsUrl: {!! json_encode(route('journal.workflow.reviewer-attachments', ['journal' => $journal->slug, 'submission' => $submission])) !!},
+            uploadDecisionFileUrl: {!! json_encode(route('journal.workflow.upload-decision-file', ['journal' => $journal->slug, 'submission' => $submission])) !!},
+            csrfToken: {!! json_encode(csrf_token()) !!},
+            firstAuthorName: {!! json_encode($resolvedAuthorName) !!},
+            submissionCode: {!! json_encode($submission->submission_code ?? '') !!},
+            potentialEditors: {!! json_encode($potentialEditors ?? []) !!},
+            potentialParticipants: {!! json_encode($potentialParticipants ?? []) !!},
+            emailTemplates: {!! json_encode($renderedEmailTemplates ?? []) !!},
+            initialSubmissionStatus: {!! json_encode($submission->status) !!},
+            isAuthorView: {!! json_encode($isAuthorViewFlag) !!},
+            initialPublication: {!! json_encode($initialPubState) !!},
+            initialAuthors: {!! json_encode($pubAuthors) !!},
+            initialVersions: {!! json_encode($pubVersions) !!},
+            initialGalleys: {!! json_encode($pubGalleys) !!},
+            initialSeoAnalysis: {!! json_encode($seoAnalysis ?? ['score' => 0, 'status' => 'bad', 'checks' => []]) !!},
+            issues: {!! json_encode($issueOptions ?? []) !!},
+            doiEnabled: {!! json_encode((bool) $journal->doi_enabled) !!},
+            publicationUrls: {!! json_encode($publicationUrls) !!}
         };
     </script>
 
     <script>
         function registerSubmissionWorkflow() {
-            Alpine.data('submissionWorkflow', (config = {}) => ({
-                activeTab: (new URLSearchParams(window.location.search)).get('tab') || 'workflow',
-                activeStage: (new URLSearchParams(window.location.search)).get('stage') || (new URLSearchParams(window.location.search)).get('subtab') || config?.defaultStage || 'submission',
+            const VALID_STAGES = ['submission', 'review', 'copyediting', 'production'];
+            const STAGE_NAME_TO_ID = { submission: 1, review: 2, copyediting: 3, production: 4 };
+            const VALID_PUB_TABS = ['title', 'contributors', 'metadata', 'references', 'galleys', 'license', 'issue', 'identifiers', 'seo'];
+
+            function parseUrlNavigation(config) {
+                const params = new URLSearchParams(window.location.search);
+                const rawHash = (window.location.hash || '').replace(/^#/, '');
+                let tab = params.get('tab');
+                let subtab = params.get('subtab');
+                let stage = params.get('stage');
+
+                if (rawHash.startsWith('publication')) {
+                    if (!tab) tab = 'publication';
+                    const parts = rawHash.split('/');
+                    if (parts[1] && VALID_PUB_TABS.includes(parts[1])) {
+                        subtab = parts[1];
+                    }
+                }
+
+                if (config?.isAuthorView || tab !== 'publication') {
+                    tab = 'workflow';
+                }
+
+                if (!VALID_STAGES.includes(stage)) {
+                    stage = config?.defaultStage || 'submission';
+                }
+
+                if (!VALID_PUB_TABS.includes(subtab)) {
+                    subtab = 'title';
+                }
+
+                return {
+                    tab,
+                    stage,
+                    stageId: STAGE_NAME_TO_ID[stage] || config?.stageId || 1,
+                    subtab,
+                };
+            }
+
+            Alpine.data('submissionWorkflow', (config = {}) => {
+                const initialNav = parseUrlNavigation(config);
+                const initialPub = config?.initialPublication || {
+                    id: null,
+                    version: 1,
+                    status: 1,
+                    status_label: 'Unscheduled',
+                    title: config?.submissionTitle || '',
+                    subtitle: '',
+                    abstract: '',
+                    keywords: [],
+                    references: '',
+                    issue_id: null,
+                    issue_identifier: null,
+                    issue_is_published: false,
+                    section_id: '',
+                    pages: '',
+                    date_published: '',
+                    url_path: '',
+                    cover_image_url: '',
+                    has_cover_image: false,
+                    copyright_holder: '',
+                    copyright_year: new Date().getFullYear(),
+                    license_url: '',
+                    funding_info: [],
+                    doi: '',
+                    doi_suffix: '',
+                };
+
+                return {
+                activeTab: initialNav.tab,
+                activeStage: initialNav.stage,
+                pubTab: initialNav.subtab,
+                _isApplyingUrlState: false,
+
+                submissionStatus: config?.initialSubmissionStatus || 'submitted',
+                submissionTitle: config?.submissionTitle || '',
+                stageId: Number(config?.stageId || 1),
+                isAuthorView: Boolean(config?.isAuthorView),
+
+                // Unified Reactive Publication State
+                pubState: {
+                    ...initialPub,
+                    funding_info: Array.isArray(initialPub.funding_info) ? initialPub.funding_info : [],
+                    keywords: Array.isArray(initialPub.keywords) ? initialPub.keywords : [],
+                },
+                allAuthors: Array.isArray(config?.initialAuthors) ? config.initialAuthors : [],
+                versions: Array.isArray(config?.initialVersions) ? config.initialVersions : [],
+                galleys: Array.isArray(config?.initialGalleys) ? config.initialGalleys : [],
+                seoAnalysis: config?.initialSeoAnalysis || { score: 0, status: 'bad', checks: [] },
+                issues: Array.isArray(config?.issues) ? config.issues : [],
+                sections: [],
+                isLoadingIssues: false,
+                isLoadingSections: false,
+                versionMenuOpen: false,
+
+                // Identifiers / DOI state
+                doiEnabled: Boolean(config?.doiEnabled),
+                doiSuffixInput: initialPub.doi_suffix || '',
+                issueFormId: initialPub.issue_id || '',
+                isAssigningDoi: false,
+                isClearingDoi: false,
+                isSavingDoiSuffix: false,
+                coverPreview: '',
+
+                // Feedback & Validation State
+                toasts: [],
+                formErrors: {},
+                formErrorMessage: '',
+                savingStates: {
+                    title: 'idle',
+                    metadata: 'idle',
+                    references: 'idle',
+                    license: 'idle',
+                    issue: 'idle',
+                },
+
+                // Publication Lifecycle Modals
+                scheduleModalOpen: false,
+                selectedIssueId: '',
+                assignIssueModalOpen: false,
+                assignIssueModalSelection: '',
+                isAssigningIssueStep1: false,
+                publishModalOpen: false,
+                publishForceImmediate: false,
+                isPublishingLifecycle: false,
+                unscheduleModalOpen: false,
+                unpublishModalOpen: false,
+                createVersionModalOpen: false,
+
+                // Contributor & Reorder Modals
+                contributorModalOpen: false,
+                editingContributor: null,
+                isSavingContributor: false,
+                contributorForm: {
+                    given_name: '',
+                    family_name: '',
+                    email: '',
+                    affiliation: '',
+                    country: '',
+                    orcid: '',
+                    user_group_id: 'author',
+                    is_corresponding: false,
+                    include_in_browse: true,
+                },
+                reorderModalOpen: false,
+                reorderList: [],
+                isSavingOrder: false,
 
                 init() {
-                    console.log('[SW-DEBUG] submissionWorkflow Alpine component init() started');
-                    this.$watch('activeTab', (value) => {
-                        const url = new URL(window.location.href);
-                        url.searchParams.set('tab', value);
-                        if (value !== 'publication') {
-                            url.searchParams.delete('subtab');
-                        }
-                        window.history.replaceState({}, document.title, url.pathname + url.search);
+                    this.syncUrlState(false);
+
+                    this.$watch('activeTab', () => {
+                        if (!this._isApplyingUrlState) this.syncUrlState(true);
                     });
 
-                    this.$watch('activeStage', (value) => {
-                        const url = new URL(window.location.href);
-                        url.searchParams.set('stage', value);
-                        window.history.replaceState({}, document.title, url.pathname + url.search);
+                    this.$watch('activeStage', () => {
+                        if (!this._isApplyingUrlState) this.syncUrlState(true);
+                    });
+
+                    this.$watch('pubTab', () => {
+                        if (!this._isApplyingUrlState && this.activeTab === 'publication') {
+                            this.syncUrlState(true);
+                        }
                     });
 
                     this.$watch('discussionModalOpen', value => {
                         if (value) setTimeout(() => this.initEditor(), 100);
                     });
-                    console.log('[SW-DEBUG] submissionWorkflow Alpine component init() finished successfully');
+
+                    window.addEventListener('popstate', () => this.applyUrlState());
+                    window.addEventListener('hashchange', () => this.applyUrlState());
+                    window.addEventListener('publication-abstract-changed', (e) => {
+                        if (this.pubState && e.detail) {
+                            this.pubState.abstract = e.detail.abstract;
+                        }
+                    });
+                    window.addEventListener('publication-keywords-changed', (e) => {
+                        if (this.pubState && e.detail) {
+                            this.pubState.keywords = e.detail.keywords;
+                        }
+                    });
+
+                    if (!this.isAuthorView) {
+                        this.loadSections();
+                    }
+                },
+
+                setMainTab(tab, subtab = null) {
+                    if (tab === 'publication' && this.isAuthorView) return;
+                    const validSubtab = (subtab && VALID_PUB_TABS.includes(subtab)) ? subtab : null;
+                    if (tab === this.activeTab && (!validSubtab || validSubtab === this.pubTab)) {
+                        return;
+                    }
+                    this._isApplyingUrlState = true;
+                    this.activeTab = tab;
+                    if (validSubtab) {
+                        this.pubTab = validSubtab;
+                    }
+                    this.syncUrlState(true);
+                    this.$nextTick(() => {
+                        this._isApplyingUrlState = false;
+                    });
+                },
+
+                setStage(stageName, stageId) {
+                    if (!VALID_STAGES.includes(stageName)) return;
+                    this.activeStage = stageName;
+                    this.uploadStage = stageName;
+                    this.discussionStageId = stageId;
+                },
+
+                setPubTab(subtab) {
+                    if (!VALID_PUB_TABS.includes(subtab)) return;
+                    this.pubTab = subtab;
+                },
+
+                syncUrlState(push = true) {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('tab', this.activeTab);
+
+                    if (this.activeTab === 'publication') {
+                        url.searchParams.delete('stage');
+                        url.searchParams.set('subtab', this.pubTab);
+                        url.hash = '#publication/' + this.pubTab;
+                    } else {
+                        url.searchParams.set('stage', this.activeStage);
+                        url.searchParams.delete('subtab');
+                        if (url.hash.startsWith('#publication')) {
+                            url.hash = '';
+                        }
+                    }
+
+                    const state = {
+                        tab: this.activeTab,
+                        stage: this.activeStage,
+                        subtab: this.pubTab,
+                    };
+
+                    if (push) {
+                        if (window.location.href === url.toString()) {
+                            return;
+                        }
+                        window.history.pushState(state, '', url.toString());
+                    } else {
+                        window.history.replaceState(state, '', url.toString());
+                    }
+                },
+
+                applyUrlState() {
+                    this._isApplyingUrlState = true;
+                    const nav = parseUrlNavigation(config);
+                    this.activeTab = nav.tab;
+                    this.activeStage = nav.stage;
+                    this.uploadStage = nav.stage;
+                    this.discussionStageId = nav.stageId;
+                    this.pubTab = nav.subtab;
+                    this.$nextTick(() => {
+                        this._isApplyingUrlState = false;
+                    });
+                },
+
+                get futureIssues() {
+                    return (this.issues || []).filter(i => i.group === 'future' || !i.is_published);
+                },
+
+                get backIssues() {
+                    return (this.issues || []).filter(i => i.group === 'back' || Boolean(i.is_published));
+                },
+
+                get hasPublishedVersion() {
+                    return (this.versions || []).some(v => Number(v.status) === 3);
+                },
+
+                get selectedIssueObj() {
+                    if (!this.pubState?.issue_id) return null;
+                    return (this.issues || []).find(i => String(i.id) === String(this.pubState.issue_id)) || null;
+                },
+
+                get publishRequirementErrors() {
+                    const errs = [];
+                    if (this.submissionStatus === 'rejected') {
+                        errs.push('Declined submissions cannot be published.');
+                    }
+                    if (Number(this.stageId) <= 2) {
+                        errs.push('The submission must be in the Copyediting or Production stage before it can be published.');
+                    }
+                    if (!this.pubState?.issue_id) {
+                        errs.push('This must be assigned to an issue before it can be published.');
+                    }
+                    return errs;
+                },
+
+                get isImmediatePublishTarget() {
+                    if (this.publishForceImmediate) return true;
+                    const issue = this.selectedIssueObj;
+                    if (issue?.is_published || this.pubState?.issue_is_published) return true;
+                    if (this.pubState?.date_published) {
+                        const chosen = new Date(this.pubState.date_published + 'T00:00:00');
+                        const endOfToday = new Date();
+                        endOfToday.setHours(23, 59, 59, 999);
+                        if (!isNaN(chosen.getTime()) && chosen <= endOfToday) {
+                            return true;
+                        }
+                    }
+                    return false;
+                },
+
+                showToast(message, type = 'success') {
+                    if (!message) return;
+                    const id = Date.now() + Math.random();
+                    this.toasts.push({ id, message, type });
+                    setTimeout(() => this.dismissToast(id), 4500);
+                },
+
+                dismissToast(id) {
+                    this.toasts = this.toasts.filter(t => t.id !== id);
+                },
+
+                clearErrors() {
+                    this.formErrors = {};
+                    this.formErrorMessage = '';
+                },
+
+                markSaved(sectionKey) {
+                    this.savingStates[sectionKey] = 'saved';
+                    setTimeout(() => {
+                        if (this.savingStates[sectionKey] === 'saved') {
+                            this.savingStates[sectionKey] = 'idle';
+                        }
+                    }, 2500);
+                },
+
+                handleApiError(data, fallback = 'An error occurred.') {
+                    this.formErrors = data?.errors || {};
+                    this.formErrorMessage = data?.message || fallback;
+                    this.showToast(this.formErrorMessage, 'error');
+                },
+
+                applyPublicationResponse(data, syncEditors = false) {
+                    if (!data) return;
+                    if (data.publication) {
+                        this.pubState = {
+                            ...data.publication,
+                            status: Number(data.publication.status ?? 1),
+                            version: Number(data.publication.version ?? 1),
+                            funding_info: Array.isArray(data.publication.funding_info) ? data.publication.funding_info : [],
+                            keywords: Array.isArray(data.publication.keywords) ? data.publication.keywords : [],
+                            date_published: data.publication.date_published || '',
+                            section_id: data.publication.section_id || '',
+                            url_path: data.publication.url_path || '',
+                            pages: data.publication.pages || '',
+                            subtitle: data.publication.subtitle || '',
+                            abstract: data.publication.abstract || '',
+                            references: data.publication.references || '',
+                            copyright_holder: data.publication.copyright_holder || '',
+                            copyright_year: data.publication.copyright_year || new Date().getFullYear(),
+                            license_url: data.publication.license_url || '',
+                            doi: data.publication.doi || '',
+                            doi_suffix: data.publication.doi_suffix || '',
+                        };
+                        this.doiSuffixInput = this.pubState.doi_suffix || '';
+                        this.issueFormId = this.pubState.issue_id || '';
+                        if (this.pubState.title) {
+                            this.submissionTitle = this.pubState.title;
+                        }
+                    }
+                    if (data.submission_status) {
+                        this.submissionStatus = data.submission_status;
+                    }
+                    if (data.submission_stage_id) {
+                        this.stageId = Number(data.submission_stage_id);
+                    }
+                    if (Array.isArray(data.authors)) {
+                        this.allAuthors = data.authors;
+                    }
+                    if (Array.isArray(data.versions)) {
+                        this.versions = data.versions;
+                    }
+                    if (data.seo_analysis) {
+                        this.seoAnalysis = data.seo_analysis;
+                    }
+                    window.dispatchEvent(new CustomEvent('publication-state-updated', {
+                        detail: {
+                            publication: this.pubState,
+                            syncEditors: Boolean(syncEditors),
+                        }
+                    }));
+                },
+
+                async loadSections() {
+                    const url = config?.publicationUrls?.sections;
+                    if (!url) return;
+                    this.isLoadingSections = true;
+                    try {
+                        const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                        if (res.ok) {
+                            this.sections = await res.json();
+                        }
+                    } catch (e) { console.error(e); }
+                    this.isLoadingSections = false;
+                },
+
+                async switchVersion(versionId) {
+                    this.versionMenuOpen = false;
+                    const tpl = config?.publicationUrls?.versionShowTemplate;
+                    if (!tpl || !versionId) return;
+                    try {
+                        const res = await fetch(tpl.replace('__PUB_ID__', versionId), {
+                            headers: { 'Accept': 'application/json' }
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.clearErrors();
+                            this.coverPreview = '';
+                            this.applyPublicationResponse(data, true);
+                        } else {
+                            this.handleApiError(data, 'Failed to load publication version.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('Failed to load publication version.', 'error');
+                    }
+                },
+
+                openCreateVersionModal() {
+                    this.createVersionModalOpen = true;
+                },
+
+                async confirmCreateVersion() {
+                    const url = config?.publicationUrls?.versionStore;
+                    if (!url || this.isPublishingLifecycle) return;
+                    this.isPublishingLifecycle = true;
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({ active_subtab: this.pubTab })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.createVersionModalOpen = false;
+                            this.coverPreview = '';
+                            this.applyPublicationResponse(data, true);
+                            this.showToast(data.message || 'New version created.');
+                        } else {
+                            this.handleApiError(data, 'Failed to create new version.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while creating a new version.', 'error');
+                    }
+                    this.isPublishingLifecycle = false;
+                },
+
+                triggerScheduleOrPublish() {
+                    this.clearErrors();
+                    if (!this.pubState?.issue_id) {
+                        this.openAssignIssueModal();
+                    } else {
+                        this.openPublishModal(false);
+                    }
+                },
+
+                openAssignIssueModal() {
+                    this.assignIssueModalSelection = this.pubState?.issue_id || '';
+                    this.assignIssueModalOpen = true;
+                },
+
+                async saveAssignIssueStep1() {
+                    const url = config?.publicationUrls?.issueAssign;
+                    if (!url || !this.assignIssueModalSelection || this.isAssigningIssueStep1) return;
+                    this.isAssigningIssueStep1 = true;
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                only_assign_issue: true,
+                                issue_id: this.assignIssueModalSelection,
+                                publication_id: this.pubState.id,
+                                active_subtab: this.pubTab,
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.applyPublicationResponse(data, false);
+                            this.assignIssueModalOpen = false;
+                            this.showToast(data.message || 'Issue assigned.');
+                            if (data.open_publish_modal) {
+                                this.openPublishModal(false);
+                            }
+                        } else {
+                            this.handleApiError(data, 'Failed to assign issue.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while assigning issue.', 'error');
+                    }
+                    this.isAssigningIssueStep1 = false;
+                },
+
+                openPublishModal(forceImmediate = false) {
+                    this.publishForceImmediate = Boolean(forceImmediate);
+                    this.publishModalOpen = true;
+                },
+
+                async confirmPublish() {
+                    const url = config?.publicationUrls?.publish;
+                    if (!url || this.isPublishingLifecycle) return;
+                    this.isPublishingLifecycle = true;
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                publication_id: this.pubState.id,
+                                immediate: this.isImmediatePublishTarget,
+                                active_subtab: this.pubTab,
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.publishModalOpen = false;
+                            this.applyPublicationResponse(data, false);
+                            this.showToast(data.message || 'Publication updated.');
+                        } else {
+                            this.handleApiError(data, 'Failed to publish submission.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while publishing.', 'error');
+                    }
+                    this.isPublishingLifecycle = false;
+                },
+
+                openUnscheduleModal() {
+                    this.unscheduleModalOpen = true;
+                },
+
+                async confirmUnschedule() {
+                    const url = config?.publicationUrls?.unschedule;
+                    if (!url || this.isPublishingLifecycle) return;
+                    this.isPublishingLifecycle = true;
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                publication_id: this.pubState.id,
+                                active_subtab: this.pubTab,
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.unscheduleModalOpen = false;
+                            this.applyPublicationResponse(data, false);
+                            this.showToast(data.message || 'Publication unscheduled.');
+                        } else {
+                            this.handleApiError(data, 'Failed to unschedule.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while unscheduling.', 'error');
+                    }
+                    this.isPublishingLifecycle = false;
+                },
+
+                openUnpublishModal() {
+                    this.unpublishModalOpen = true;
+                },
+
+                async confirmUnpublish() {
+                    const url = config?.publicationUrls?.unpublish;
+                    if (!url || this.isPublishingLifecycle) return;
+                    this.isPublishingLifecycle = true;
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                publication_id: this.pubState.id,
+                                active_subtab: this.pubTab,
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.unpublishModalOpen = false;
+                            this.applyPublicationResponse(data, false);
+                            this.showToast(data.message || 'Publication unpublished.');
+                        } else {
+                            this.handleApiError(data, 'Failed to unpublish.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while unpublishing.', 'error');
+                    }
+                    this.isPublishingLifecycle = false;
+                },
+
+                async saveTitleAbstract() {
+                    const url = config?.publicationUrls?.titleUpdate;
+                    if (!url || this.savingStates.title === 'saving') return;
+                    this.savingStates.title = 'saving';
+                    this.clearErrors();
+
+                    const abstractHtml = window.publicationAbstractEditor
+                        ? window.publicationAbstractEditor.getData()
+                        : (document.getElementById('publicationAbstract')?.value ?? this.pubState.abstract ?? '');
+
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                publication_id: this.pubState.id,
+                                title: this.pubState.title,
+                                subtitle: this.pubState.subtitle,
+                                abstract: abstractHtml,
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.applyPublicationResponse(data, false);
+                            this.markSaved('title');
+                            this.showToast(data.message || 'Title and abstract saved.');
+                        } else {
+                            this.savingStates.title = 'idle';
+                            this.handleApiError(data, 'Failed to save title and abstract.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.savingStates.title = 'idle';
+                        this.showToast('An error occurred while saving.', 'error');
+                    }
+                },
+
+                openContributorModal(contributor = null) {
+                    this.editingContributor = contributor;
+                    if (contributor) {
+                        this.contributorForm = {
+                            given_name: contributor.given_name || contributor.first_name || '',
+                            family_name: contributor.family_name || contributor.last_name || '',
+                            email: contributor.email || '',
+                            affiliation: contributor.affiliation || '',
+                            country: contributor.country || '',
+                            orcid: contributor.orcid || '',
+                            user_group_id: contributor.user_group_id || 'author',
+                            is_corresponding: Boolean(contributor.is_corresponding),
+                            include_in_browse: contributor.include_in_browse !== undefined ? Boolean(contributor.include_in_browse) : true,
+                        };
+                    } else {
+                        this.contributorForm = {
+                            given_name: '',
+                            family_name: '',
+                            email: '',
+                            affiliation: '',
+                            country: '',
+                            orcid: '',
+                            user_group_id: 'author',
+                            is_corresponding: false,
+                            include_in_browse: true,
+                        };
+                    }
+                    this.contributorModalOpen = true;
+                },
+
+                closeContributorModal() {
+                    this.contributorModalOpen = false;
+                    this.editingContributor = null;
+                    this.isSavingContributor = false;
+                },
+
+                async saveContributor() {
+                    if (this.isSavingContributor) return;
+                    const isEdit = Boolean(this.editingContributor?.id);
+                    const url = isEdit
+                        ? config?.publicationUrls?.contributorUpdateTemplate?.replace('__AUTHOR_ID__', this.editingContributor.id)
+                        : config?.publicationUrls?.contributorStore;
+                    if (!url) return;
+
+                    this.isSavingContributor = true;
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: isEdit ? 'PUT' : 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                publication_id: this.pubState.id,
+                                given_name: this.contributorForm.given_name,
+                                family_name: this.contributorForm.family_name,
+                                email: this.contributorForm.email,
+                                affiliation: this.contributorForm.affiliation,
+                                country: this.contributorForm.country,
+                                orcid: this.contributorForm.orcid,
+                                user_group_id: this.contributorForm.user_group_id || 'author',
+                                is_corresponding: Boolean(this.contributorForm.is_corresponding),
+                                include_in_browse: Boolean(this.contributorForm.include_in_browse),
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.applyPublicationResponse(data, false);
+                            this.closeContributorModal();
+                            this.showToast(data.message || 'Contributor saved.');
+                        } else {
+                            this.handleApiError(data, 'Failed to save contributor.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while saving contributor.', 'error');
+                    }
+                    this.isSavingContributor = false;
+                },
+
+                async deleteContributor(authorId) {
+                    if (!confirm('Remove this contributor?')) return;
+                    const url = config?.publicationUrls?.contributorDestroyTemplate?.replace('__AUTHOR_ID__', authorId);
+                    if (!url) return;
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'DELETE',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({ publication_id: this.pubState.id })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.applyPublicationResponse(data, false);
+                            this.showToast(data.message || 'Contributor removed.');
+                        } else {
+                            this.handleApiError(data, 'Failed to remove contributor.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while removing contributor.', 'error');
+                    }
+                },
+
+                openReorderModal() {
+                    this.reorderList = JSON.parse(JSON.stringify(this.allAuthors || []));
+                    this.reorderModalOpen = true;
+                },
+
+                moveUp(index) {
+                    if (index > 0) {
+                        const temp = this.reorderList[index];
+                        this.reorderList[index] = this.reorderList[index - 1];
+                        this.reorderList[index - 1] = temp;
+                    }
+                },
+
+                moveDown(index) {
+                    if (index < this.reorderList.length - 1) {
+                        const temp = this.reorderList[index];
+                        this.reorderList[index] = this.reorderList[index + 1];
+                        this.reorderList[index + 1] = temp;
+                    }
+                },
+
+                async saveOrder() {
+                    const url = config?.publicationUrls?.contributorsReorder;
+                    if (!url || this.isSavingOrder) return;
+                    this.isSavingOrder = true;
+                    this.clearErrors();
+                    const order = this.reorderList.map(a => a.id);
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                publication_id: this.pubState.id,
+                                order,
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.applyPublicationResponse(data, false);
+                            this.reorderModalOpen = false;
+                            this.showToast(data.message || 'Contributors order updated.');
+                        } else {
+                            this.handleApiError(data, 'Failed to save order.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while reordering contributors.', 'error');
+                    }
+                    this.isSavingOrder = false;
+                },
+
+                async saveMetadata() {
+                    const url = config?.publicationUrls?.metadataUpdate;
+                    if (!url || this.savingStates.metadata === 'saving') return;
+                    this.savingStates.metadata = 'saving';
+                    this.clearErrors();
+
+                    const keywords = Array.isArray(window.__publicationKeywords)
+                        ? window.__publicationKeywords
+                        : (Array.isArray(this.pubState.keywords) ? this.pubState.keywords : []);
+
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                publication_id: this.pubState.id,
+                                keywords,
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.applyPublicationResponse(data, false);
+                            this.markSaved('metadata');
+                            this.showToast(data.message || 'Metadata updated.');
+                        } else {
+                            this.savingStates.metadata = 'idle';
+                            this.handleApiError(data, 'Failed to update metadata.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.savingStates.metadata = 'idle';
+                        this.showToast('An error occurred while saving metadata.', 'error');
+                    }
+                },
+
+                async saveReferences() {
+                    const url = config?.publicationUrls?.referencesUpdate;
+                    if (!url || this.savingStates.references === 'saving') return;
+                    this.savingStates.references = 'saving';
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                publication_id: this.pubState.id,
+                                references: this.pubState.references || '',
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.applyPublicationResponse(data, false);
+                            this.markSaved('references');
+                            this.showToast(data.message || 'References updated.');
+                        } else {
+                            this.savingStates.references = 'idle';
+                            this.handleApiError(data, 'Failed to update references.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.savingStates.references = 'idle';
+                        this.showToast('An error occurred while saving references.', 'error');
+                    }
+                },
+
+                addFunder() {
+                    if (this.pubState.status === 3) return;
+                    if (!Array.isArray(this.pubState.funding_info)) {
+                        this.pubState.funding_info = [];
+                    }
+                    this.pubState.funding_info.push({ funder_name: '', funder_doi: '', award_number: '' });
+                },
+
+                removeFunder(index) {
+                    if (this.pubState.status === 3) return;
+                    if (Array.isArray(this.pubState.funding_info)) {
+                        this.pubState.funding_info.splice(index, 1);
+                    }
+                },
+
+                async saveLicense() {
+                    const url = config?.publicationUrls?.licenseUpdate;
+                    if (!url || this.savingStates.license === 'saving') return;
+                    this.savingStates.license = 'saving';
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                publication_id: this.pubState.id,
+                                copyright_holder: this.pubState.copyright_holder || null,
+                                copyright_year: this.pubState.copyright_year || null,
+                                license_url: this.pubState.license_url || null,
+                                funding_info: JSON.stringify(this.pubState.funding_info || []),
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.applyPublicationResponse(data, false);
+                            this.markSaved('license');
+                            this.showToast(data.message || 'Permissions and disclosure updated.');
+                        } else {
+                            this.savingStates.license = 'idle';
+                            this.handleApiError(data, 'Failed to save permissions and disclosure.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.savingStates.license = 'idle';
+                        this.showToast('An error occurred while saving permissions.', 'error');
+                    }
+                },
+
+                async saveIssue(event) {
+                    const url = config?.publicationUrls?.issueAssign;
+                    if (!url || this.savingStates.issue === 'saving') return;
+                    this.savingStates.issue = 'saving';
+                    this.clearErrors();
+
+                    const formData = new FormData(event.target);
+                    formData.append('publication_id', this.pubState.id || '');
+                    formData.append('active_subtab', 'issue');
+
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: formData
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.coverPreview = '';
+                            const coverInput = document.getElementById('cover_image');
+                            if (coverInput) coverInput.value = '';
+                            this.applyPublicationResponse(data, false);
+                            this.markSaved('issue');
+                            this.showToast(data.message || 'Issue details saved.');
+                        } else {
+                            this.savingStates.issue = 'idle';
+                            this.handleApiError(data, 'Failed to save issue details.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.savingStates.issue = 'idle';
+                        this.showToast('An error occurred while saving issue details.', 'error');
+                    }
+                },
+
+                async deleteCoverImage() {
+                    if (this.pubState.status === 3) return;
+                    if (!this.pubState.has_cover_image) {
+                        this.coverPreview = '';
+                        const ci = document.getElementById('cover_image');
+                        if (ci) ci.value = '';
+                        return;
+                    }
+                    if (!confirm('Delete cover image?')) return;
+                    const url = config?.publicationUrls?.coverDelete;
+                    if (!url) return;
+                    try {
+                        const res = await fetch(url, {
+                            method: 'DELETE',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({ publication_id: this.pubState.id })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.coverPreview = '';
+                            this.pubState.cover_image_url = '';
+                            this.pubState.has_cover_image = false;
+                            const ci = document.getElementById('cover_image');
+                            if (ci) ci.value = '';
+                            this.showToast(data.message || 'Cover image removed.');
+                        } else {
+                            this.handleApiError(data, 'Failed to remove cover image.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while removing cover image.', 'error');
+                    }
+                },
+
+                async assignDoi() {
+                    if (this.pubState.status === 3 || !this.doiEnabled || this.isAssigningDoi) return;
+                    if (!confirm('Are you sure you want to assign a DOI to this publication?')) return;
+                    const url = config?.publicationUrls?.doiAssign;
+                    if (!url) return;
+                    this.isAssigningDoi = true;
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({ publication_id: this.pubState.id })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.pubState.doi = data.doi || '';
+                            this.pubState.doi_suffix = data.doi_suffix || '';
+                            this.doiSuffixInput = this.pubState.doi_suffix;
+                            this.showToast(data.message || 'DOI assigned successfully.');
+                        } else {
+                            this.handleApiError(data, 'Failed to assign DOI.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while assigning DOI.', 'error');
+                    }
+                    this.isAssigningDoi = false;
+                },
+
+                async clearDoi() {
+                    if (this.pubState.status === 3 || this.isClearingDoi) return;
+                    if (!confirm('Are you sure you want to clear the DOI? This action cannot be undone if the DOI has been registered.')) return;
+                    const url = config?.publicationUrls?.doiClear;
+                    if (!url) return;
+                    this.isClearingDoi = true;
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({ publication_id: this.pubState.id })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.pubState.doi = '';
+                            this.pubState.doi_suffix = '';
+                            this.doiSuffixInput = '';
+                            this.showToast(data.message || 'DOI cleared successfully.');
+                        } else {
+                            this.handleApiError(data, 'Failed to clear DOI.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while clearing DOI.', 'error');
+                    }
+                    this.isClearingDoi = false;
+                },
+
+                async saveDoiSuffix() {
+                    if (this.pubState.status === 3 || this.pubState.doi || this.isSavingDoiSuffix) return;
+                    const url = config?.publicationUrls?.doiSuffix;
+                    if (!url) return;
+                    this.isSavingDoiSuffix = true;
+                    this.clearErrors();
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': config.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                publication_id: this.pubState.id,
+                                doi_suffix: this.doiSuffixInput || null,
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.applyPublicationResponse(data, false);
+                            this.showToast(data.message || 'DOI suffix saved.');
+                        } else {
+                            this.handleApiError(data, 'Failed to save DOI suffix.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while saving DOI suffix.', 'error');
+                    }
+                    this.isSavingDoiSuffix = false;
                 },
 
                 openFileModal(stage = null) {
@@ -1164,6 +2394,8 @@
                     this.selectedFileName = '';
                     this.errors = {};
                     this.isSubmitting = false;
+                    const fi = document.getElementById('galley-file-input');
+                    if (fi) fi.value = '';
                 },
 
                 handleGalleyFileSelect(event) {
@@ -1192,41 +2424,82 @@
                     }
 
                     try {
-                        const url = this.editingGalley ?
-                            '{{ route('journal.workflow.galley.update', ['journal' => $journal->slug, 'submission' => $submission->slug, 'galley' => '__GALLEY_ID__']) }}'.replace('__GALLEY_ID__', this.editingGalley.id) :
-                            '{{ route('journal.workflow.galley.store', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}';
+                        const isEdit = Boolean(this.editingGalley?.id);
+                        const url = isEdit
+                            ? config?.publicationUrls?.galleyUpdateTemplate?.replace('__GALLEY_ID__', this.editingGalley.id)
+                            : config?.publicationUrls?.galleyStore;
 
-                        if (this.editingGalley) {
+                        if (isEdit) {
                             formData.append('_method', 'PUT');
                         }
 
                         const response = await fetch(url, {
                             method: 'POST',
                             headers: {
-                                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                'X-CSRF-TOKEN': config.csrfToken,
                                 'Accept': 'application/json',
                             },
                             body: formData
                         });
 
-                        if (response.ok) {
-                            window.location.href = window.location.pathname + '?tab=publication&subtab=galleys';
-                        } else {
-                            const data = await response.json();
-                            if (data.errors) {
-                                this.errors = data.errors;
-                            } else {
-                                alert(data.message || '{{ $isId ? 'Terjadi kesalahan' : 'An error occurred' }}');
+                        const data = await response.json();
+                        if (response.ok && data.success) {
+                            if (data.galley) {
+                                if (isEdit) {
+                                    this.galleys = this.galleys.map(g => g.id === data.galley.id ? data.galley : g);
+                                } else {
+                                    this.galleys.push(data.galley);
+                                }
                             }
+                            if (data.seo_analysis) {
+                                this.seoAnalysis = data.seo_analysis;
+                            }
+                            this.galleyModalOpen = false;
+                            this.resetGalleyForm();
+                            this.showToast(data.message || 'Galley saved successfully.');
+                        } else if (data.errors) {
+                            this.errors = data.errors;
+                        } else {
+                            this.showToast(data.message || 'An error occurred while saving galley.', 'error');
                         }
                     } catch (e) {
                         console.error(e);
-                        alert('{{ $isId ? 'Terjadi kesalahan saat menyimpan' : 'An error occurred while saving' }}');
+                        this.showToast('An error occurred while saving galley.', 'error');
                     }
 
                     this.isSubmitting = false;
+                },
+
+                async deleteGalley(galleyId) {
+                    if (this.pubState?.status === 3) return;
+                    if (!confirm('Are you sure you want to delete this galley?')) return;
+                    const url = config?.publicationUrls?.galleyDestroyTemplate?.replace('__GALLEY_ID__', galleyId);
+                    if (!url) return;
+                    try {
+                        const res = await fetch(url, {
+                            method: 'DELETE',
+                            headers: {
+                                'X-CSRF-TOKEN': config.csrfToken,
+                                'Accept': 'application/json',
+                            }
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            this.galleys = this.galleys.filter(g => g.id !== galleyId);
+                            if (data.seo_analysis) {
+                                this.seoAnalysis = data.seo_analysis;
+                            }
+                            this.showToast(data.message || 'Galley has been removed.');
+                        } else {
+                            this.handleApiError(data, 'Failed to delete galley.');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        this.showToast('An error occurred while deleting galley.', 'error');
+                    }
                 }
-            }));
+                };
+            });
         }
         // Fallback: if Alpine already booted before alpine:init listener, register now
         if (window.Alpine && !window._submissionWorkflowRegistered) {
@@ -1340,6 +2613,27 @@
     </script>
     <div x-data="submissionWorkflow(window.submissionWorkflowConfig)">
 
+        {{-- Global Toast Notifications --}}
+        <div class="fixed top-4 right-4 z-[80] space-y-2 max-w-sm w-full pointer-events-none" aria-live="polite">
+            <template x-for="toast in toasts" :key="toast.id">
+                <div x-transition:enter="transition ease-out duration-200"
+                    x-transition:enter-start="opacity-0 translate-y-2"
+                    x-transition:enter-end="opacity-100 translate-y-0"
+                    x-transition:leave="transition ease-in duration-150"
+                    x-transition:leave-start="opacity-100"
+                    x-transition:leave-end="opacity-0"
+                    class="pointer-events-auto flex items-start gap-3 p-4 rounded-xl shadow-lg border bg-white"
+                    :class="toast.type === 'error' ? 'border-red-200 text-red-800' : (toast.type === 'warning' ? 'border-amber-200 text-amber-800' : 'border-emerald-200 text-emerald-800')">
+                    <i class="fa-solid mt-0.5 text-base"
+                        :class="toast.type === 'error' ? 'fa-circle-exclamation text-red-500' : (toast.type === 'warning' ? 'fa-triangle-exclamation text-amber-500' : 'fa-circle-check text-emerald-500')"></i>
+                    <p class="text-sm font-medium flex-1" x-text="toast.message"></p>
+                    <button type="button" @click="dismissToast(toast.id)" class="text-slate-600 hover:text-slate-800">
+                        <i class="fa-solid fa-xmark text-xs"></i>
+                    </button>
+                </div>
+            </template>
+        </div>
+
 
         {{-- Header Section --}}
         <div class="mb-8">
@@ -1357,7 +2651,7 @@
             <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
                 <div class="flex-1 min-w-0 space-y-3">
                     <div class="flex flex-col sm:flex-row sm:items-start gap-3">
-                        <h1 class="text-2xl font-bold text-gray-900 leading-snug break-words">
+                        <h1 class="text-2xl font-bold text-gray-900 leading-snug break-words" x-text="submissionTitle || @js($submission->title)">
                             {{ $submission->title }}
                         </h1>
                         @php
@@ -1373,25 +2667,29 @@
                                 3 => $isId ? 'Penyuntingan' : 'Copyediting',
                                 4 => $isId ? 'Produksi' : 'Production',
                             ];
-                            
-                            // Determine base stage color/name
+
                             $currentStageColor = $stageColors[$submission->stage_id] ?? 'bg-gray-100 text-gray-800 border-gray-200';
                             $currentStageName = $stageNames[$submission->stage_id] ?? ($isId ? 'Tidak Diketahui' : 'Unknown');
- 
-                            // Override for special statuses
-                             if ($submission->status == 3) { // Declined
+
+                            if ($submission->status === \App\Models\Submission::STATUS_REJECTED || $submission->status == 3) {
                                 $currentStageColor = 'bg-red-100 text-red-800 border-red-200';
                                 $currentStageName = $isId ? 'Ditolak' : 'Declined';
-                            } elseif ($submission->status == 2) { // Published
-                                $currentStageColor = 'bg-indigo-100 text-indigo-800 border-indigo-200';
+                            } elseif ($submission->status === \App\Models\Submission::STATUS_PUBLISHED || $submission->status == 2) {
+                                $currentStageColor = 'bg-emerald-100 text-emerald-800 border-emerald-200';
                                 $currentStageName = $isId ? 'Diterbitkan' : 'Published';
+                            } elseif ($submission->status === \App\Models\Submission::STATUS_SCHEDULED) {
+                                $currentStageColor = 'bg-blue-100 text-blue-800 border-blue-200';
+                                $currentStageName = $isId ? 'Dijadwalkan' : 'Scheduled';
                             }
-                            
-                            $isRejected = $submission->status == 3;
+
+                            $isRejected = $submission->status === \App\Models\Submission::STATUS_REJECTED || $submission->status == 3;
                         @endphp
-                        
+
                         <div class="flex-shrink-0 pt-1">
-                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border {{ $currentStageColor }}">
+                            <span
+                                :class="submissionStatus === 'published' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : (submissionStatus === 'scheduled' ? 'bg-blue-100 text-blue-800 border-blue-200' : (submissionStatus === 'rejected' ? 'bg-red-100 text-red-800 border-red-200' : '{{ $currentStageColor }}'))"
+                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border {{ $currentStageColor }}"
+                                x-text="submissionStatus === 'published' ? '{{ $isId ? 'Diterbitkan' : 'Published' }}' : (submissionStatus === 'scheduled' ? '{{ $isId ? 'Dijadwalkan' : 'Scheduled' }}' : (submissionStatus === 'rejected' ? '{{ $isId ? 'Ditolak' : 'Declined' }}' : '{{ $currentStageName }}'))">
                                 {{ $currentStageName }}
                             </span>
                         </div>
@@ -1424,23 +2722,18 @@
 
                 {{-- Header Actions --}}
                 <div class="flex items-center gap-3 pt-1">
-                    @if ($submission->status == 2 || $submission->status === 'published')
-                        {{-- Button View untuk Artikel Published --}}
-                        <a href="{{ route('journal.public.article', ['journal' => $journal->slug, 'article' => $submission->id]) }}"
-                            target="_blank"
-                            class="flex items-center justify-center px-4 py-2 border border-blue-600 rounded-lg text-sm font-bold text-blue-600 bg-white hover:bg-blue-50 transition-all shadow-sm">
-                            <i class="fa-solid fa-eye mr-2 text-blue-600"></i>
-                            {{ $isId ? 'Lihat' : 'View' }}
-                        </a>
-                    @else
-                        {{-- Button Preview untuk Artikel Unpublished --}}
-                        <a href="{{ route('journal.public.article', ['journal' => $journal->slug, 'article' => $submission->id, 'preview' => 1]) }}"
-                            target="_blank"
-                            class="flex items-center justify-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 hover:border-gray-400 transition-all shadow-sm">
-                            <i class="fa-solid fa-eye mr-2 text-gray-500"></i>
-                            {{ $isId ? 'Pratinjau' : 'Preview' }}
-                        </a>
-                    @endif
+                    <a :href="submissionStatus === 'published'
+                        ? @js(route('journal.public.article', ['journal' => $journal->slug, 'article' => $submission->seq_id ?? $submission->slug]))
+                        : @js(route('journal.public.article', ['journal' => $journal->slug, 'article' => $submission->seq_id ?? $submission->slug, 'preview' => 1]))"
+                        href="{{ route('journal.public.article', ['journal' => $journal->slug, 'article' => $submission->seq_id ?? $submission->slug]) }}"
+                        target="_blank"
+                        :class="submissionStatus === 'published' ? 'border-blue-600 text-blue-600 font-bold hover:bg-blue-50' : 'border-gray-300 text-gray-700 font-medium hover:bg-gray-50 hover:border-gray-400'"
+                        class="flex items-center justify-center px-4 py-2 border rounded-lg text-sm bg-white transition-all shadow-sm">
+                        <i class="fa-solid fa-eye mr-2" :class="submissionStatus === 'published' ? 'text-blue-600' : 'text-gray-500'"></i>
+                        <span x-text="submissionStatus === 'published' ? '{{ $isId ? 'Lihat' : 'View' }}' : '{{ $isId ? 'Pratinjau' : 'Preview' }}'">
+                            {{ ($submission->status == 2 || $submission->status === 'published') ? ($isId ? 'Lihat' : 'View') : ($isId ? 'Pratinjau' : 'Preview') }}
+                        </span>
+                    </a>
 
                     <button @click="showActivityLog = true"
                         class="flex items-center justify-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 hover:border-gray-400 transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 shadow-sm">
@@ -1495,18 +2788,20 @@
         {{-- Main Navigation (Tabs) --}}
         <div class="border-b border-gray-200 mb-6">
             <nav class="-mb-px flex space-x-8">
-                <button @click="activeTab = 'workflow'"
+                <button type="button" @click="setMainTab('workflow')"
                     :class="activeTab === 'workflow' ? 'border-indigo-600 text-indigo-600' :
                         'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
                     class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-lg focus:outline-none">
                     {{ $isId ? 'Alur Kerja' : 'Workflow' }}
                 </button>
-                <button @click="activeTab = 'publication'"
-                    :class="activeTab === 'publication' ? 'border-indigo-600 text-indigo-600' :
-                        'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
-                    class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-lg focus:outline-none">
-                    {{ $isId ? 'Publikasi' : 'Publication' }}
-                </button>
+                @if (!($isAuthorView ?? false))
+                    <button type="button" @click="setMainTab('publication')"
+                        :class="activeTab === 'publication' ? 'border-indigo-600 text-indigo-600' :
+                            'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                        class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-lg focus:outline-none">
+                        {{ $isId ? 'Publikasi' : 'Publication' }}
+                    </button>
+                @endif
             </nav>
         </div>
 
@@ -1525,8 +2820,8 @@
                 @endphp
                 @foreach (['submission' => 1, 'review' => 2, 'copyediting' => 3, 'production' => 4] as $stageName => $stageId)
                     @can('accessStage', [$submission, $stageName])
-                        <button
-                            @click="activeStage = '{{ $stageName }}'; uploadStage = '{{ $stageName }}'; discussionStageId = {{ $stageId }}"
+                        <button type="button"
+                            @click="setStage('{{ $stageName }}', {{ $stageId }})"
                             :class="activeStage === '{{ $stageName }}' ?
                                 'bg-white text-indigo-600 border-t-4 border-indigo-600 shadow-sm' :
                                 'text-gray-600 hover:bg-white/50'"
@@ -3545,100 +4840,90 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                         <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
                             <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4">{{ $isId ? 'Publikasi' : 'Publication' }}
                             </h4>
- 
-                            @if ($submission->status === 'published')
-                                {{-- Published State --}}
-                                <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-4 mb-4">
-                                    <div class="flex items-center">
-                                        <i class="fa-solid fa-check-circle text-emerald-500 text-xl mr-3"></i>
-                                        <div>
-                                            <p class="text-sm font-semibold text-emerald-800">{{ $isId ? 'Diterbitkan' : 'Published' }}</p>
-                                            <p class="text-xs text-emerald-600">
-                                                {{ $submission->published_at?->format('M d, Y') }}
-                                            </p>
+
+                            {{-- Published State --}}
+                            <template x-if="submissionStatus === 'published'">
+                                <div>
+                                    <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-4 mb-4">
+                                        <div class="flex items-center">
+                                            <i class="fa-solid fa-check-circle text-emerald-500 text-xl mr-3"></i>
+                                            <div>
+                                                <p class="text-sm font-semibold text-emerald-800">{{ $isId ? 'Diterbitkan' : 'Published' }}</p>
+                                                <p class="text-xs text-emerald-600"
+                                                    x-text="pubState?.date_published || '{{ $submission->published_at?->format('M d, Y') }}'">
+                                                    {{ $submission->published_at?->format('M d, Y') }}
+                                                </p>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                                @if ($submission->issue)
-                                    <p class="text-sm text-gray-600 mb-4">
+                                    <p class="text-sm text-gray-600 mb-4"
+                                        x-show="pubState?.issue_identifier || '{{ $submission->issue?->identifier }}'">
                                         <i class="fa-solid fa-book text-gray-400 mr-2"></i>
-                                        {{ $submission->issue->identifier }}
+                                        <span x-text="pubState?.issue_identifier || '{{ $submission->issue?->identifier }}'">
+                                            {{ $submission->issue?->identifier }}
+                                        </span>
                                     </p>
-                                @endif
-                                @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
-                                    <form
-                                        action="{{ route('journal.workflow.unpublish', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                                        method="POST">
-                                        @csrf
-                                        <button type="submit"
-                                            {{ !$canPerformAction ? 'disabled' : '' }}
-                                            @if($canPerformAction) onclick="return confirm('{{ $isId ? 'Apakah Anda yakin ingin membatalkan penerbitan naskah ini?' : 'Are you sure you want to unpublish this submission?' }}')" @endif
-                                            class="w-full inline-flex justify-center items-center px-4 py-2 border {{ $canPerformAction ? 'border-red-200 text-red-700 bg-white hover:bg-red-50' : 'border-gray-200 text-gray-400 bg-gray-50 cursor-not-allowed' }} text-sm font-medium rounded-lg transition-colors">
-                                            <i class="fa-solid fa-eye-slash mr-2"></i> {{ $isId ? 'Batal Terbitkan' : 'Unpublish' }}
-                                        </button>
-                                    </form>
-                                @endjournalPermission
-                            @elseif($submission->issue_id)
-                                {{-- Scheduled State --}}
-                                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-                                    <div class="flex items-center">
-                                        <i class="fa-solid fa-calendar-check text-blue-500 text-xl mr-3"></i>
-                                        <div>
-                                            <p class="text-sm font-semibold text-blue-800">{{ $isId ? 'Dijadwalkan' : 'Scheduled' }}</p>
-                                            <p class="text-xs text-blue-600">{{ $submission->issue->identifier }}
-                                            </p>
+                                    @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
+                                        <div class="space-y-2">
+                                            <button type="button" @click="setMainTab('publication')"
+                                                class="w-full inline-flex justify-center items-center px-4 py-2 border border-gray-200 text-sm font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 transition-colors">
+                                                <i class="fa-solid fa-arrow-right mr-2"></i> {{ $isId ? 'Kelola di Tab Publikasi' : 'Manage in Publication Tab' }}
+                                            </button>
+                                            <button type="button" @click="openUnpublishModal()"
+                                                class="w-full inline-flex justify-center items-center px-4 py-2 border border-red-200 text-sm font-medium rounded-lg text-red-700 bg-white hover:bg-red-50 transition-colors">
+                                                <i class="fa-solid fa-eye-slash mr-2"></i> {{ $isId ? 'Batal Terbitkan' : 'Unpublish' }}
+                                            </button>
                                         </div>
-                                    </div>
+                                    @endjournalPermission
                                 </div>
- 
-                                @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
-                                    @if (!$submission->hasGalleys())
-                                        <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4">
-                                            <p class="text-xs text-amber-700">
-                                                <i class="fa-solid fa-exclamation-triangle mr-1"></i>
-                                                {{ $isId ? 'Unggah minimal satu galley untuk menerbitkan.' : 'Upload at least one galley to publish.' }}
-                                            </p>
+                            </template>
+
+                            {{-- Scheduled / Issue Assigned State --}}
+                            <template x-if="submissionStatus !== 'published' && (submissionStatus === 'scheduled' || pubState?.issue_id)">
+                                <div>
+                                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                                        <div class="flex items-center">
+                                            <i class="fa-solid fa-calendar-check text-blue-500 text-xl mr-3"></i>
+                                            <div>
+                                                <p class="text-sm font-semibold text-blue-800"
+                                                    x-text="submissionStatus === 'scheduled' ? '{{ $isId ? 'Dijadwalkan' : 'Scheduled' }}' : '{{ $isId ? 'Terbitan Ditugaskan' : 'Issue Assigned' }}'">Scheduled</p>
+                                                <p class="text-xs text-blue-600"
+                                                    x-text="pubState?.issue_identifier || '{{ $submission->issue?->identifier }}'">
+                                                    {{ $submission->issue?->identifier }}
+                                                </p>
+                                            </div>
                                         </div>
-                                    @endif
- 
-                                    <div class="space-y-2">
-                                        <form
-                                            action="{{ route('journal.workflow.publish', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                                            method="POST">
-                                            @csrf
-                                            <button type="submit" {{ (!$canPerformAction || !$submission->hasGalleys()) ? 'disabled' : '' }}
-                                                class="w-full inline-flex justify-center items-center px-4 py-2.5 border border-transparent text-sm font-medium rounded-lg text-white {{ ($canPerformAction && $submission->hasGalleys()) ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-gray-100 text-gray-400 cursor-not-allowed' }} transition-colors">
-                                                <i class="fa-solid fa-rocket mr-2"></i> {{ $isId ? 'Terbitkan Sekarang' : 'Publish Now' }}
-                                            </button>
-                                        </form>
- 
-                                        <form
-                                            action="{{ route('journal.workflow.unschedule', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                                            method="POST">
-                                            @csrf
-                                            <button type="submit" {{ !$canPerformAction ? 'disabled' : '' }}
-                                                class="w-full inline-flex justify-center items-center px-4 py-2 border {{ $canPerformAction ? 'border-gray-200 text-gray-600 bg-white hover:bg-gray-50' : 'border-gray-200 text-gray-400 bg-gray-50 cursor-not-allowed' }} text-sm font-medium rounded-lg transition-colors">
-                                                <i class="fa-solid fa-calendar-xmark mr-2"></i> {{ $isId ? 'Batal Jadwalkan' : 'Unschedule' }}
-                                            </button>
-                                        </form>
                                     </div>
-                                @endjournalPermission
-                            @else
-                                {{-- Not Scheduled State --}}
-                                <p class="text-sm text-gray-500 mb-4">
-                                    {{ $isId ? 'Naskah ini belum dijadwalkan untuk publikasi.' : 'This submission is not scheduled for publication yet.' }}
-                                </p>
- 
-                                @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
-                                    <button @click="activeTab = 'publication'"
-                                        class="w-full inline-flex justify-center items-center px-4 py-2.5 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors">
-                                        <i class="fa-solid fa-arrow-right mr-2"></i> {{ $isId ? 'Buka Tab Publikasi' : 'Go to Publication Tab' }}
-                                    </button>
-                                    <p class="text-xs text-gray-500 mt-2 text-center">
-                                        {{ $isId ? 'Kelola galley dan jadwalkan publikasi di tab Publikasi.' : 'Manage galleys and schedule publication in the Publication tab.' }}
+
+                                    @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
+                                        <div class="space-y-2">
+                                            <button type="button" @click="setMainTab('publication', 'issue')"
+                                                class="w-full inline-flex justify-center items-center px-4 py-2.5 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors">
+                                                <i class="fa-solid fa-arrow-right mr-2"></i> {{ $isId ? 'Kelola di Tab Publikasi' : 'Manage in Publication Tab' }}
+                                            </button>
+                                        </div>
+                                    @endjournalPermission
+                                </div>
+                            </template>
+
+                            {{-- Not Scheduled State --}}
+                            <template x-if="submissionStatus !== 'published' && submissionStatus !== 'scheduled' && !pubState?.issue_id">
+                                <div>
+                                    <p class="text-sm text-gray-500 mb-4">
+                                        {{ $isId ? 'Naskah ini belum dijadwalkan untuk publikasi.' : 'This submission is not scheduled for publication yet.' }}
                                     </p>
-                                @endjournalPermission
-                            @endif
+
+                                    @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
+                                        <button type="button" @click="setMainTab('publication')"
+                                            class="w-full inline-flex justify-center items-center px-4 py-2.5 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors">
+                                            <i class="fa-solid fa-arrow-right mr-2"></i> {{ $isId ? 'Jadwalkan untuk Publikasi' : 'Schedule for Publication' }}
+                                        </button>
+                                        <p class="text-xs text-gray-500 mt-2 text-center">
+                                            {{ $isId ? 'Kelola galley dan jadwalkan publikasi di tab Publikasi.' : 'Manage galleys and schedule publication in the Publication tab.' }}
+                                        </p>
+                                    @endjournalPermission
+                                </div>
+                            </template>
                         </div>
 
                         {{-- Participants (Modernized - OJS 3.3 Style) --}}
@@ -3833,299 +5118,119 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                 </div>
 
 
-                {{-- ====== SCHEDULE FOR PUBLICATION MODAL ====== --}}
-                <div x-show="scheduleModalOpen" x-cloak class="fixed z-50 inset-0 overflow-y-auto" role="dialog"
-                    aria-modal="true">
-                    <div
-                        class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-                        <div x-show="scheduleModalOpen" x-transition:enter="ease-out duration-300"
-                            x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
-                            x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100"
-                            x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity"
-                            @click="scheduleModalOpen = false"></div>
-
-                        <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
-
-                        <div x-show="scheduleModalOpen" x-transition:enter="ease-out duration-300"
-                            x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                            x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                            x-transition:leave="ease-in duration-200"
-                            x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-                            x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                            class="relative z-50 inline-block align-bottom bg-white rounded-xl px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
-
-                            <div class="sm:flex sm:items-start">
-                                <div
-                                    class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-indigo-100 sm:mx-0 sm:h-10 sm:w-10">
-                                    <i class="fa-solid fa-calendar-plus text-indigo-600"></i>
-                                </div>
-                                <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left flex-1">
-                                    <h3 class="text-lg leading-6 font-semibold text-gray-900">
-                                        {{ $isId ? 'Jadwalkan untuk Publikasi' : 'Schedule for Publication' }}
-                                    </h3>
-                                    <p class="mt-1 text-sm text-gray-500">{{ $isId ? 'Tempatkan naskah ini ke suatu nomor terbitan.' : 'Assign this submission to an issue.' }}</p>
-                                </div>
-                            </div>
-
-                            <form
-                                action="{{ route('journal.workflow.assign-issue', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                                method="POST" class="mt-5 space-y-4">
-                                @csrf
-
-                                <div>
-                                    <label for="issue-select" class="block text-sm font-medium text-gray-700">
-                                        {{ $isId ? 'Pilih Nomor Terbitan' : 'Select Issue' }} <span class="text-red-500">*</span>
-                                    </label>
-                                    <div class="mt-1 relative">
-                                        <template x-if="isLoadingIssues">
-                                            <div class="flex items-center justify-center py-4">
-                                                <i class="fa-solid fa-spinner fa-spin text-gray-400 mr-2"></i>
-                                                <span class="text-sm text-gray-500" x-text="isLoadingIssues ? '{{ $isId ? 'Memuat nomor terbitan...' : 'Loading issues...' }}' : ''"></span>
-                                            </div>
-                                        </template>
-                                        <template x-if="!isLoadingIssues && issues.length === 0">
-                                            <div class="bg-amber-50 border border-amber-200 rounded-lg p-4">
-                                                <p class="text-sm text-amber-700">
-                                                    <i class="fa-solid fa-exclamation-triangle mr-1"></i>
-                                                    {{ $isId ? 'Nomor terbitan tidak ditemukan. Silakan buat nomor terbitan terlebih dahulu.' : 'No issues found. Please create an issue first.' }}
-                                                </p>
-                                            </div>
-                                        </template>
-                                        <template x-if="!isLoadingIssues && issues.length > 0">
-                                            <select name="issue_id" id="issue-select" required
-                                                x-model="selectedIssueId"
-                                                class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                                                <option value="">{{ $isId ? '-- Pilih Nomor Terbitan --' : '-- Select an Issue --' }}</option>
-                                                <template x-for="issue in issues" :key="issue.id">
-                                                    <option :value="issue.id" x-text="issue.label"></option>
-                                                </template>
-                                            </select>
-                                        </template>
-                                    </div>
-                                </div>
-
-                                <div class="flex items-start">
-                                    <div class="flex items-center h-5">
-                                        <input type="checkbox" id="permissions-confirmed"
-                                            name="permissions_confirmed"
-                                            class="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded">
-                                    </div>
-                                    <div class="ml-3 text-sm">
-                                        <label for="permissions-confirmed" class="font-medium text-gray-700">{{ $isId ? 'Hak Cipta Dikonfirmasi' : 'Copyright Confirmed' }}</label>
-                                        <p class="text-gray-500">{{ $isId ? 'Saya mengonfirmasi bahwa semua hak cipta dan izin telah lengkap/sesuai.' : 'I confirm that all copyright and permissions are in order.' }}</p>
-                                    </div>
-                                </div>
-
-                                <div class="mt-5 sm:grid sm:grid-cols-2 sm:gap-3 sm:grid-flow-row-dense">
-                                    <button type="submit" :disabled="!selectedIssueId"
-                                        class="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2.5 bg-indigo-600 text-base font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed sm:col-start-2 sm:text-sm">
-                                        <i class="fa-solid fa-calendar-check mr-2"></i> {{ $isId ? 'Simpan Jadwal' : 'Save Schedule' }}
-                                    </button>
-                                    <button type="button" @click="scheduleModalOpen = false"
-                                        class="mt-3 w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2.5 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:col-start-1 sm:text-sm">
-                                        {{ $isId ? 'Batal' : 'Cancel' }}
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-
             </div>
 
         </div>
 
         {{-- ==================== PUBLICATION TAB ==================== --}}
-        @php
-            $publication = $submission->currentPublication ?? $submission->getOrCreatePublication();
-            $pubStatus = $publication->status ?? 1;
-            // Publication as single source of truth for contributors
-            $freshAuthors = \App\Models\SubmissionAuthor::where('publication_id', $publication->id)
-                ->orderBy('sort_order')->get();
-            // Fallback: if publication has no authors, use submission authors
-            if ($freshAuthors->isEmpty()) {
-                $freshAuthors = \App\Models\SubmissionAuthor::where('submission_id', $submission->id)
-                    ->orderBy('sort_order')->get();
-            }
-            \App\Models\SubmissionAuthor::ensureSinglePrimaryAuthor($submission->id, $publication->id);
-            $pubAuthors = $freshAuthors->map(
-                fn($a) => [
-                    'id' => $a->id,
-                    'name' => $a->name,
-                    'email' => $a->email ?? '',
-                    'orcid' => $a->orcid ?? '',
-                    'orcid_url' => $a->orcid_url ?? '',
-                    'affiliation' => $a->affiliation ?? '',
-                    'country' => $a->country ?? '',
-                    'is_corresponding' => (bool) $a->is_corresponding,
-                    'include_in_browse' => $a->include_in_browse ?? true,
-                    'given_name' => $a->given_name ?? $a->first_name ?? '',
-                    'family_name' => $a->family_name ?? $a->last_name ?? '',
-                    'first_name' => $a->first_name ?? $a->given_name ?? '',
-                    'last_name' => $a->last_name ?? $a->family_name ?? '',
-                    'user_group_id' => $a->user_group_id ?? 'author',
-                ],
-            )->values();
-        @endphp
-        <div x-show="activeTab === 'publication'" x-cloak x-data='{
-            pubTab: (new URLSearchParams(window.location.search)).get("subtab") || "title",
-            contributorModalOpen: false,
-            editingContributor: null,
-            issues: {{ json_encode($issueOptions) }},
-            sections: [],
-            isLoadingIssues: false,
-            isLoadingSections: false,
-        
-            async loadSections() {
-                this.isLoadingSections = true;
-                try {
-                    const res = await fetch("{{ route('journal.workflow.publication.sections.list', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}");
-                    this.sections = await res.json();
-                } catch (e) { console.error(e); }
-                this.isLoadingSections = false;
-            },
-        
-            openContributorModal(contributor = null) {
-                this.editingContributor = contributor;
-                this.contributorModalOpen = true;
-            },
-        
-            init() {
-                this.loadSections();
-                this.$watch("pubTab", (value) => {
-                    const url = new URL(window.location.href);
-                    url.searchParams.set("tab", "publication");
-                    url.searchParams.set("subtab", value);
-                    window.history.replaceState({}, document.title, url.pathname + url.search);
-                });
+        @if (!($isAuthorView ?? false))
+        <div x-show="activeTab === 'publication'" x-cloak>
 
-                // Auto-open contributor modal jika ada validation error dari server
-                @if ($errors->has('email'))
-                    this.pubTab = 'contributors';
-                    this.$nextTick(() => {
-                        this.contributorModalOpen = true;
-                    });
-                @endif
-            },
-        
-            // Reordering Logic
-            reorderModalOpen: false,
-            reorderList: [],
-            allAuthors: {{ json_encode($pubAuthors) }},
-            isSavingOrder: false,
-        
-            openReorderModal() {
-                // Clone authors to local list for manipulation
-                this.reorderList = JSON.parse(JSON.stringify(this.allAuthors));
-                this.reorderModalOpen = true;
-            },
-        
-            moveUp(index) {
-                if (index > 0) {
-                    const temp = this.reorderList[index];
-                    this.reorderList[index] = this.reorderList[index - 1];
-                    this.reorderList[index - 1] = temp;
-                }
-            },
-        
-            moveDown(index) {
-                if (index < this.reorderList.length - 1) {
-                    const temp = this.reorderList[index];
-                    this.reorderList[index] = this.reorderList[index + 1];
-                    this.reorderList[index + 1] = temp;
-                }
-            },
-        
-            async saveOrder() {
-                this.isSavingOrder = true;
-                const order = this.reorderList.map(a => a.id);
-                try {
-                    const response = await fetch("{{ route('journal.workflow.publication.contributors.reorder', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}", {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "X-CSRF-TOKEN": "{{ csrf_token() }}"
-                        },
-                        body: JSON.stringify({ order })
-                    });
-        
-                    if (response.ok) {
-                        window.location.reload();
-                    } else {
-                        alert("{{ $isId ? 'Gagal menyimpan urutan. Silakan coba lagi.' : 'Failed to save order. Please try again.' }}");
-                    }
-                } catch (e) {
-                    console.error(e);
-                    alert("{{ $isId ? 'Terjadi kesalahan.' : 'An error occurred.' }}");
-                }
-                this.isSavingOrder = false;
-            }
-        }'>
-
-            {{-- Status Bar Header --}}
+            {{-- OJS 3.x Publication Header --}}
             <div class="bg-white border-b border-gray-200 -mx-6 -mt-6 px-6 py-4 mb-6">
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-4">
-                        <h2 class="text-lg font-semibold text-gray-900">{{ $isId ? 'Publikasi' : 'Publication' }}</h2>
-                        @php
-                            $statusColors = [
-                                1 => 'bg-gray-100 text-gray-700',
-                                2 => 'bg-blue-100 text-blue-700',
-                                3 => 'bg-emerald-100 text-emerald-700',
-                                4 => 'bg-orange-100 text-orange-700',
-                            ];
-                            $statusLabels = [
-                                1 => $isId ? 'Belum Dijadwalkan' : 'Unscheduled',
-                                2 => $isId ? 'Dijadwalkan' : 'Scheduled',
-                                3 => $isId ? 'Diterbitkan' : 'Published',
-                                4 => $isId ? 'Batal Diterbitkan' : 'Unpublished',
-                            ];
-                        @endphp
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <h2 class="text-lg font-semibold text-gray-900">Publication</h2>
+
+                        {{-- Reactive Status Badge --}}
                         <span
-                            class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium {{ $statusColors[$pubStatus] ?? 'bg-gray-100 text-gray-700' }}">
+                            :class="pubState.status === 3 ? 'bg-emerald-100 text-emerald-700' : (pubState.status === 2 ? 'bg-blue-100 text-blue-700' : (pubState.status === 4 ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 text-gray-700'))"
+                            class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium">
                             <span
-                                class="w-1.5 h-1.5 rounded-full mr-1.5 {{ $pubStatus == 3 ? 'bg-emerald-500' : ($pubStatus == 2 ? 'bg-blue-500' : 'bg-gray-400') }}"></span>
-                            {{ $statusLabels[$pubStatus] ?? 'Unknown' }}
-                        </span>
-                        @if ($publication && $publication->issue)
-                            <span class="text-sm text-gray-500">
-                                <i class="fa-solid fa-book text-gray-400 mr-1"></i>
-                                {{ $publication->issue->identifier }}
+                                :class="pubState.status === 3 ? 'bg-emerald-500' : (pubState.status === 2 ? 'bg-blue-500' : (pubState.status === 4 ? 'bg-orange-500' : 'bg-gray-400'))"
+                                class="w-1.5 h-1.5 rounded-full mr-1.5"></span>
+                            <span x-text="pubState.status === 3 ? 'Published' : (pubState.status === 2 ? 'Scheduled' : (pubState.status === 4 ? 'Unpublished' : 'Unscheduled'))">
+                                {{ $publication->status_label ?? 'Unscheduled' }}
                             </span>
-                        @endif
+                        </span>
+
+                        {{-- Reactive Issue Badge --}}
+                        <span x-show="pubState.issue_identifier" x-cloak
+                            class="inline-flex items-center text-sm text-gray-600 bg-gray-50 border border-gray-200 px-2.5 py-0.5 rounded-md">
+                            <i class="fa-solid fa-book text-gray-400 mr-1.5"></i>
+                            <span x-text="pubState.issue_identifier">{{ $publication->issue?->identifier }}</span>
+                        </span>
+
+                        {{-- OJS 3.x Version Selector Dropdown --}}
+                        <div class="relative" @click.away="versionMenuOpen = false">
+                            <button type="button" @click="versionMenuOpen = !versionMenuOpen"
+                                class="inline-flex items-center px-3 py-1.5 border border-gray-300 rounded-lg text-xs font-medium text-gray-700 bg-white hover:bg-gray-50 shadow-sm">
+                                <i class="fa-solid fa-code-branch text-gray-400 mr-1.5"></i>
+                                <span>Version: <strong x-text="pubState.version">{{ $publication->version ?? 1 }}</strong></span>
+                                <span class="ml-1.5 text-gray-400" x-show="versions.length > 1" x-text="'(' + versions.length + ' All Versions)'"></span>
+                                <i class="fa-solid fa-chevron-down text-[10px] ml-2 text-gray-400"></i>
+                            </button>
+
+                            <div x-show="versionMenuOpen" x-cloak
+                                class="absolute left-0 mt-1 w-72 bg-white rounded-xl shadow-lg border border-gray-200 py-1 z-30">
+                                <div class="px-3 py-2 border-b border-gray-100 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                                    All Versions
+                                </div>
+                                <template x-for="ver in versions" :key="ver.id">
+                                    <button type="button" @click="switchVersion(ver.id)"
+                                        :class="ver.id === pubState.id ? 'bg-indigo-50 text-indigo-700' : 'text-gray-700 hover:bg-gray-50'"
+                                        class="w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2">
+                                        <div>
+                                            <span class="font-semibold" x-text="'Version ' + ver.version"></span>
+                                            <span class="block text-[11px] text-gray-500" x-show="ver.issue_identifier" x-text="ver.issue_identifier"></span>
+                                        </div>
+                                        <span class="px-2 py-0.5 rounded-full text-[11px] font-medium"
+                                            :class="ver.status === 3 ? 'bg-emerald-100 text-emerald-700' : (ver.status === 2 ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-700')"
+                                            x-text="ver.status_label"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
                     </div>
 
-                    {{-- Main Action Button --}}
-                    @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
-                        <div class="flex items-center gap-2">
-                            @if ($pubStatus == 3)
-                                <form
-                                    action="{{ route('journal.workflow.publication.unpublish', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                                    method="POST">
-                                    @csrf
-                                    <button type="submit" onclick="return confirm('{{ $isId ? 'Apakah Anda yakin?' : 'Are you sure?' }}')"
-                                        class="inline-flex items-center px-4 py-2 border border-orange-200 text-sm font-medium rounded-lg text-orange-700 bg-white hover:bg-orange-50">
-                                        <i class="fa-solid fa-eye-slash mr-2"></i> {{ $isId ? 'Batal Terbitkan' : 'Unpublish' }}
-                                    </button>
-                                </form>
-                            @elseif($pubStatus == 2)
-                                <form
-                                    action="{{ route('journal.workflow.publication.publish', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                                    method="POST">
-                                    @csrf
-                                    <button type="submit"
-                                        class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm">
-                                        <i class="fa-solid fa-rocket mr-2"></i> {{ $isId ? 'Terbitkan' : 'Publish' }}
-                                    </button>
-                                </form>
-                            @else
-                                <button @click="pubTab = 'issue'" :disabled="!issues.length"
-                                    class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                    <i class="fa-solid fa-calendar-plus mr-2"></i> {{ $isId ? 'Jadwalkan untuk Publikasi' : 'Schedule for Publication' }}
+                    {{-- Preview / View & Contextual OJS 3.x Lifecycle Actions --}}
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="{{ route('journal.public.article', ['journal' => $journal->slug, 'article' => $submission->seq_id ?? $submission->slug]) }}"
+                            target="_blank"
+                            class="inline-flex items-center px-3.5 py-2 border border-gray-300 text-sm font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 shadow-sm transition-colors">
+                            <i class="fa-solid fa-arrow-up-right-from-square mr-2 text-gray-500"></i>
+                            <span x-text="pubState.status === 3 ? 'View' : 'Preview'">{{ $pubStatus === 3 ? 'View' : 'Preview' }}</span>
+                        </a>
+
+                        @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
+                            {{-- Unscheduled (1) or Unpublished (4) --}}
+                            <template x-if="pubState.status === 1 || pubState.status === 4">
+                                <button type="button" @click="triggerScheduleOrPublish()"
+                                    class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors">
+                                    <i class="fa-solid fa-calendar-plus mr-2"></i>
+                                    <span x-text="hasPublishedVersion ? 'Publish' : 'Schedule For Publication'">Schedule For Publication</span>
                                 </button>
-                            @endif
-                        </div>
-                    @endjournalPermission
+                            </template>
+
+                            {{-- Scheduled (2) --}}
+                            <template x-if="pubState.status === 2">
+                                <div class="flex items-center gap-2">
+                                    <button type="button" @click="openPublishModal(true)"
+                                        class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors">
+                                        <i class="fa-solid fa-rocket mr-2"></i> Publish
+                                    </button>
+                                    <button type="button" @click="openUnscheduleModal()"
+                                        class="inline-flex items-center px-3.5 py-2 border border-gray-300 text-sm font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 shadow-sm transition-colors">
+                                        <i class="fa-solid fa-calendar-xmark mr-2 text-gray-500"></i> Unschedule
+                                    </button>
+                                </div>
+                            </template>
+
+                            {{-- Published (3) --}}
+                            <template x-if="pubState.status === 3">
+                                <div class="flex items-center gap-2">
+                                    <button type="button" @click="openUnpublishModal()"
+                                        class="inline-flex items-center px-3.5 py-2 border border-orange-200 text-sm font-medium rounded-lg text-orange-700 bg-white hover:bg-orange-50 shadow-sm transition-colors">
+                                        <i class="fa-solid fa-eye-slash mr-2"></i> Unpublish
+                                    </button>
+                                    <button type="button" @click="openCreateVersionModal()"
+                                        class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors">
+                                        <i class="fa-solid fa-code-branch mr-2"></i> Create New Version
+                                    </button>
+                                </div>
+                            </template>
+                        @endjournalPermission
+                    </div>
                 </div>
             </div>
 
@@ -4135,66 +5240,66 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                 {{-- Left Vertical Sidebar Navigation --}}
                 <nav class="w-56 flex-shrink-0">
                     <div class="sticky top-24 space-y-1">
-                        <button @click="pubTab = 'title'"
+                        <button type="button" @click="setPubTab('title')"
                             :class="pubTab === 'title' ? 'bg-indigo-50 text-indigo-700 border-l-4 border-indigo-600' :
                                 'text-gray-600 hover:bg-gray-50 border-l-4 border-transparent'"
                             class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors">
-                            <i class="fa-solid fa-heading w-5 mr-2 text-center"></i> {{ $isId ? 'Judul & Abstrak' : 'Title & Abstract' }}
+                            <i class="fa-solid fa-heading w-5 mr-2 text-center"></i> Title & Abstract
                         </button>
-                        <button @click="pubTab = 'contributors'"
+                        <button type="button" @click="setPubTab('contributors')"
                             :class="pubTab === 'contributors' ?
                                 'bg-indigo-50 text-indigo-700 border-l-4 border-indigo-600' :
                                 'text-gray-600 hover:bg-gray-50 border-l-4 border-transparent'"
-                            class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors">
-                            <i class="fa-solid fa-users w-5 mr-2 text-center"></i> {{ $isId ? 'Kontributor' : 'Contributors' }}
-                            <span
-                                class="ml-auto text-xs bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded">{{ $pubAuthors->count() }}</span>
+                            class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors flex items-center">
+                            <i class="fa-solid fa-users w-5 mr-2 text-center"></i> Contributors
+                            <span class="ml-auto text-xs bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded"
+                                x-text="allAuthors.length">{{ $pubAuthors->count() }}</span>
                         </button>
-                        <button @click="pubTab = 'metadata'"
+                        <button type="button" @click="setPubTab('metadata')"
                             :class="pubTab === 'metadata' ? 'bg-indigo-50 text-indigo-700 border-l-4 border-indigo-600' :
                                 'text-gray-600 hover:bg-gray-50 border-l-4 border-transparent'"
                             class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors">
-                            <i class="fa-solid fa-tags w-5 mr-2 text-center"></i> {{ $isId ? 'Metadata' : 'Metadata' }}
+                            <i class="fa-solid fa-tags w-5 mr-2 text-center"></i> Metadata
                         </button>
-                        <button @click="pubTab = 'references'"
+                        <button type="button" @click="setPubTab('references')"
                             :class="pubTab === 'references' ? 'bg-indigo-50 text-indigo-700 border-l-4 border-indigo-600' :
                                 'text-gray-600 hover:bg-gray-50 border-l-4 border-transparent'"
                             class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors">
-                            <i class="fa-solid fa-quote-left w-5 mr-2 text-center"></i> {{ $isId ? 'Referensi' : 'References' }}
+                            <i class="fa-solid fa-quote-left w-5 mr-2 text-center"></i> References
                         </button>
 
-                        <button @click="pubTab = 'galleys'"
+                        <button type="button" @click="setPubTab('galleys')"
                             :class="pubTab === 'galleys' ? 'bg-indigo-50 text-indigo-700 border-l-4 border-indigo-600' :
                                 'text-gray-600 hover:bg-gray-50 border-l-4 border-transparent'"
-                            class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors">
-                            <i class="fa-solid fa-file-pdf w-5 mr-2 text-center"></i> {{ $isId ? 'Galley' : 'Galleys' }}
-                            <span
-                                class="ml-auto text-xs bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded">{{ $submission->galleys->count() }}</span>
+                            class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors flex items-center">
+                            <i class="fa-solid fa-file-pdf w-5 mr-2 text-center"></i> Galleys
+                            <span class="ml-auto text-xs bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded"
+                                x-text="galleys.length">{{ $pubGalleys->count() }}</span>
                         </button>
-                        <button @click="pubTab = 'license'"
-                            :class="pubTab === 'license' ? 'bg-indigo-50 text-indigo-750 border-l-4 border-indigo-600' :
+                        <button type="button" @click="setPubTab('license')"
+                            :class="pubTab === 'license' ? 'bg-indigo-50 text-indigo-700 border-l-4 border-indigo-600' :
                                 'text-gray-600 hover:bg-gray-50 border-l-4 border-transparent'"
                             class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors">
-                            <i class="fa-solid fa-scale-balanced w-5 mr-2 text-center"></i> {{ $isId ? 'Izin & Pengungkapan' : 'Permissions & Disclosure' }}
+                            <i class="fa-solid fa-scale-balanced w-5 mr-2 text-center"></i> Permissions & Disclosure
                         </button>
-                        <button @click="pubTab = 'issue'"
+                        <button type="button" @click="setPubTab('issue')"
                             :class="pubTab === 'issue' ? 'bg-indigo-50 text-indigo-700 border-l-4 border-indigo-600' :
                                 'text-gray-600 hover:bg-gray-50 border-l-4 border-transparent'"
                             class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors">
-                            <i class="fa-solid fa-book-open w-5 mr-2 text-center"></i> {{ $isId ? 'Nomor Terbitan' : 'Issue' }}
+                            <i class="fa-solid fa-book-open w-5 mr-2 text-center"></i> Issue
                         </button>
-                        <button @click="pubTab = 'identifiers'"
+                        <button type="button" @click="setPubTab('identifiers')"
                             :class="pubTab === 'identifiers' ? 'bg-indigo-50 text-indigo-700 border-l-4 border-indigo-600' :
                                 'text-gray-600 hover:bg-gray-50 border-l-4 border-transparent'"
                             class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors">
-                            <i class="fa-solid fa-fingerprint w-5 mr-2 text-center"></i> {{ $isId ? 'Identifikator' : 'Identifiers' }}
+                            <i class="fa-solid fa-fingerprint w-5 mr-2 text-center"></i> Identifiers
                         </button>
-                      
-                        <button @click="pubTab = 'seo'"
+
+                        <button type="button" @click="setPubTab('seo')"
                             :class="pubTab === 'seo' ? 'bg-indigo-50 text-indigo-700 border-l-4 border-indigo-600' :
                                 'text-gray-600 hover:bg-gray-50 border-l-4 border-transparent'"
                             class="w-full text-left px-4 py-2.5 text-sm font-medium rounded-r-lg transition-colors">
-                            <i class="fa-brands fa-google-scholar w-5 mr-2 text-center"></i> {{ $isId ? 'Peramal Google Scholar' : 'Google Scholar Forecaster' }}
+                            <i class="fa-brands fa-google-scholar w-5 mr-2 text-center"></i> Google Scholar Forecaster
                         </button>
                     </div>
                 </nav>
@@ -4202,62 +5307,88 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                 {{-- Right Content Area --}}
                 <div class="flex-1 min-w-0">
 
-                    {{-- WARNING: PUBLISHED --}}
-                    @if ($pubStatus == 3)
-                        <div class="bg-red-600 border-l-4 border-red-800 p-4 mb-6 rounded-r-lg shadow-sm">
-                            <div class="flex">
-                                <div class="flex-shrink-0">
-                                    <i class="fa-solid fa-triangle-exclamation text-white text-lg"></i>
-                                </div>
-                                <div class="ml-3">
-                                    <p class="text-sm text-white">
-                                        <span class="font-bold block mb-0.5">{{ $isId ? 'Versi ini telah diterbitkan dan tidak dapat diedit.' : 'This version has been published and can not be edited.' }}</span>
-                                        {{ $isId ? 'Anda harus membatalkan penerbitan versi ini sebelum melakukan perubahan apa pun.' : 'You must unpublish this version before making any changes.' }}
-                                    </p>
-                                </div>
+                    {{-- REACTIVE WARNING: PUBLISHED --}}
+                    <div x-show="pubState.status === 3" x-cloak
+                        class="bg-red-600 border-l-4 border-red-800 p-4 mb-6 rounded-r-lg shadow-sm">
+                        <div class="flex">
+                            <div class="flex-shrink-0">
+                                <i class="fa-solid fa-triangle-exclamation text-white text-lg"></i>
+                            </div>
+                            <div class="ml-3">
+                                <p class="text-sm text-white">
+                                    <span class="font-bold block mb-0.5">This version has been published and can not be edited.</span>
+                                    You must unpublish this version or create a new version before making any changes.
+                                </p>
                             </div>
                         </div>
-                    @endif
+                    </div>
+
+                    {{-- REACTIVE FORM VALIDATION ERRORS BANNER --}}
+                    <div x-show="formErrorMessage || Object.keys(formErrors).length > 0" x-cloak
+                        class="bg-red-50 border-l-4 border-red-500 p-4 mb-6 rounded-r-lg">
+                        <div class="flex items-start justify-between">
+                            <div class="flex items-start">
+                                <i class="fa-solid fa-circle-exclamation text-red-500 text-lg mr-3 mt-0.5"></i>
+                                <div>
+                                    <p class="text-red-800 font-semibold text-sm" x-text="formErrorMessage || 'Please fix the following errors:'"></p>
+                                    <ul class="mt-1 list-disc list-inside text-red-700 text-xs space-y-0.5"
+                                        x-show="Object.keys(formErrors).length > 0">
+                                        <template x-for="(msgs, field) in formErrors" :key="field">
+                                            <li x-text="Array.isArray(msgs) ? msgs[0] : msgs"></li>
+                                        </template>
+                                    </ul>
+                                </div>
+                            </div>
+                            <button type="button" @click="clearErrors()" class="text-red-400 hover:text-red-600">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
 
                     {{-- ====== TITLE & ABSTRACT ====== --}}
                     <div x-show="pubTab === 'title'"
                         class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
-                            <h3 class="text-base font-bold text-gray-900">{{ $isId ? 'Judul & Abstrak' : 'Title & Abstract' }}</h3>
-                            <p class="text-xs text-gray-500 mt-0.5">{{ $isId ? 'Edit judul dan abstrak publikasi.' : 'Edit the publication title and abstract.' }}</p>
+                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-base font-bold text-gray-900">Title & Abstract</h3>
+                                <p class="text-xs text-gray-500 mt-0.5">Edit the publication title and abstract.</p>
+                            </div>
+                            <span x-show="savingStates.title === 'saved'" x-cloak class="text-xs font-medium text-emerald-600">
+                                <i class="fa-solid fa-check mr-1"></i> Saved
+                            </span>
                         </div>
-                        <form
-                            action="{{ route('journal.workflow.publication.title.update', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                            method="POST" class="p-6">
-                            @csrf
-                            <fieldset class="space-y-5" @if ($pubStatus == 3) disabled @endif>
+                        <form @submit.prevent="saveTitleAbstract()" class="p-6">
+                            <fieldset class="space-y-5" :disabled="pubState.status === 3 || savingStates.title === 'saving'">
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Judul' : 'Title' }} <span
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Title <span
                                             class="text-red-500">*</span></label>
-                                    <input type="text" name="title"
-                                        value="{{ old('title', $publication->title ?? $submission->title) }}"
-                                        required
-                                        class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-lg font-medium">
+                                    <input type="text" name="title" x-model="pubState.title" required
+                                        class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-lg font-medium disabled:bg-gray-50">
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Anak Judul' : 'Subtitle' }}</label>
-                                    <input type="text" name="subtitle"
-                                        value="{{ old('subtitle', $publication->subtitle ?? $submission->subtitle) }}"
-                                        class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Subtitle</label>
+                                    <input type="text" name="subtitle" x-model="pubState.subtitle"
+                                        class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-50">
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Abstrak' : 'Abstract' }}</label>
-                                    <textarea name="abstract" id="publicationAbstract" rows="8"
-                                        class="hidden w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">{{ old('abstract', $publication->abstract ?? $submission->abstract) }}</textarea>
-                                    <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Pemformatan HTML diperbolehkan.' : 'HTML formatting is allowed.' }}</p>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Abstract</label>
+                                    <div wire:ignore>
+                                        <textarea name="abstract" id="publicationAbstract" rows="8"
+                                            class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">{{ $publication->abstract ?? $submission->abstract }}</textarea>
+                                    </div>
+                                    <p class="mt-1 text-xs text-gray-500">HTML formatting is allowed.</p>
                                 </div>
 
-                                <div class="flex justify-end pt-4 border-t border-gray-100">
+                                <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+                                    <span x-show="savingStates.title === 'saved'" x-cloak class="text-xs text-emerald-600 font-medium">
+                                        Saved &#10003;
+                                    </span>
                                     <button type="submit"
                                         class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                        <i class="fa-solid fa-save mr-2"></i> {{ $isId ? 'Simpan' : 'Save' }}
+                                        <i class="fa-solid mr-2" :class="savingStates.title === 'saving' ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+                                        <span x-text="savingStates.title === 'saving' ? 'Saving...' : (savingStates.title === 'saved' ? 'Saved ✓' : 'Save')">Save</span>
                                     </button>
                                 </div>
                             </fieldset>
@@ -4269,20 +5400,22 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                         class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
                         <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
                             <div>
-                                <h3 class="text-base font-bold text-gray-900">{{ $isId ? 'Kontributor' : 'Contributors' }}</h3>
-                                <p class="text-xs text-gray-500 mt-0.5">{{ $isId ? 'Kelola penulis dan kontributor untuk publikasi ini.' : 'Manage authors and contributors for this publication.' }}</p>
+                                <h3 class="text-base font-bold text-gray-900">Contributors</h3>
+                                <p class="text-xs text-gray-500 mt-0.5">Manage authors and contributors for this publication.</p>
                             </div>
                             @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
-                                <button @click="openContributorModal()"
-                                    :disabled="{{ $pubStatus == 3 ? 'true' : 'false' }}"
-                                    class="inline-flex items-center px-3 py-1.5 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                    <i class="fa-solid fa-plus mr-1.5"></i> {{ $isId ? 'Tambah Kontributor' : 'Add Contributor' }}
-                                </button>
-                                <button @click="openReorderModal()"
-                                    :disabled="allAuthors.length < 2 || {{ $pubStatus == 3 ? 'true' : 'false' }}"
-                                    class="ml-2 inline-flex items-center px-3 py-1.5 border border-gray-300 text-sm font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                    <i class="fa-solid fa-arrow-down-short-wide mr-1.5"></i> {{ $isId ? 'Urutkan' : 'Order' }}
-                                </button>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" @click="openContributorModal()"
+                                        :disabled="pubState.status === 3"
+                                        class="inline-flex items-center px-3 py-1.5 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                        <i class="fa-solid fa-plus mr-1.5"></i> Add Contributor
+                                    </button>
+                                    <button type="button" @click="openReorderModal()"
+                                        :disabled="allAuthors.length < 2 || pubState.status === 3"
+                                        class="inline-flex items-center px-3 py-1.5 border border-gray-300 text-sm font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                        <i class="fa-solid fa-arrow-down-short-wide mr-1.5"></i> Order
+                                    </button>
+                                </div>
                             @endjournalPermission
                         </div>
 
@@ -4290,131 +5423,87 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                            #
-                                        </th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'Nama' : 'Name' }}</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'Email' : 'Email' }}</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'Afiliasi' : 'Affiliation' }}</th>
-                                        <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'Peran' : 'Role' }}</th>
-                                        <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'Utama' : 'Primary' }}</th>
-                                        <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'Daftar Telusur' : 'In Browse' }}</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">#</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Affiliation</th>
+                                        <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Primary</th>
+                                        <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">In Browse</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody class="bg-white divide-y divide-gray-200">
-                                    @forelse($pubAuthors as $index => $author)
+                                    <template x-for="(author, index) in allAuthors" :key="author.id">
                                         <tr class="hover:bg-gray-50">
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                {{ $index + 1 }}
-                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500" x-text="index + 1"></td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 <div class="flex items-center">
-                                                    <div
-                                                        class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-400 to-purple-500 flex items-center justify-center text-white text-xs font-bold mr-3 flex-shrink-0">
-                                                        {{ strtoupper(substr($author['name'], 0, 1)) }}
-                                                    </div>
+                                                    <div class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-400 to-purple-500 flex items-center justify-center text-white text-xs font-bold mr-3"
+                                                        x-text="(author.name || '?').charAt(0).toUpperCase()"></div>
                                                     <div>
-                                                        <p class="text-sm font-medium text-gray-900">
-                                                            {{ $author['name'] }}
-                                                        </p>
-                                                        @if ($author['orcid'])
-                                                            <a href="{{ $author['orcid_url'] }}" target="_blank"
-                                                                class="text-xs text-green-600 hover:underline block">
+                                                        <p class="text-sm font-medium text-gray-900" x-text="author.name"></p>
+                                                        <template x-if="author.orcid">
+                                                            <a :href="author.orcid_url || ('https://orcid.org/' + author.orcid)" target="_blank"
+                                                                class="text-xs text-green-600 hover:underline">
                                                                 <i class="fa-brands fa-orcid mr-0.5"></i> ORCID
                                                             </a>
-                                                        @endif
-                                                        @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
-                                                            <div class="flex items-center gap-1.5 mt-2 flex-wrap">
-                                                                <button type="button"
-                                                                    :disabled="{{ $pubStatus == 3 ? 'true' : 'false' }}"
-                                                                    @click="openContributorModal({
-                                                                        id: '{{ $author['id'] }}',
-                                                                        given_name: '{{ $author['given_name'] ?? '' }}',
-                                                                        family_name: '{{ $author['family_name'] ?? '' }}',
-                                                                        email: '{{ $author['email'] }}',
-                                                                        affiliation: '{{ $author['affiliation'] ?? '' }}',
-                                                                        country: '{{ $author['country'] ?? '' }}',
-                                                                        orcid: '{{ $author['orcid'] ?? '' }}',
-                                                                        is_corresponding: {{ $author['is_corresponding'] ? 'true' : 'false' }},
-                                                                        include_in_browse: {{ $author['include_in_browse'] ?? true ? 'true' : 'false' }},
-                                                                        user_group_id: '{{ $author['user_group_id'] ?? 'author' }}'
-                                                                    })"
-                                                                    class="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-200 border border-slate-200/60 transition-all shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed">
-                                                                    <i class="fa-solid fa-pen-to-square mr-1.5 text-amber-500 text-[10px]"></i>
-                                                                    {{ $isId ? 'Edit' : 'Edit' }}
-                                                                </button>
-                                                                <form
-                                                                    action="{{ route('journal.workflow.publication.contributor.destroy', ['journal' => $journal->slug, 'submission' => $submission->slug, 'author' => $author['id']]) }}"
-                                                                    method="POST" class="inline"
-                                                                    onsubmit="return confirm('{{ $isId ? 'Hapus kontributor ini?' : 'Remove this contributor?' }}')">
-                                                                    @csrf
-                                                                    @method('DELETE')
-                                                                    <button type="submit"
-                                                                        @if ($pubStatus == 3) disabled @endif
-                                                                        class="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 border border-slate-200/60 transition-all shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed">
-                                                                        <i class="fa-solid fa-trash-can mr-1.5 text-rose-500 text-[10px]"></i>
-                                                                        {{ $isId ? 'Hapus' : 'Delete' }}
-                                                                    </button>
-                                                                </form>
-                                                            </div>
-                                                        @endjournalPermission
+                                                        </template>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                {{ $author['email'] }}
-                                            </td>
-                                            <td class="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">
-                                                {{ $author['affiliation'] ?? '-' }}
-                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500" x-text="author.email"></td>
+                                            <td class="px-6 py-4 text-sm text-gray-500 max-w-xs truncate" x-text="author.affiliation || '-'"></td>
                                             <td class="px-6 py-4 whitespace-nowrap text-center">
-                                                @php $role = $author['user_group_id'] ?? 'author'; @endphp
-                                                @if ($role === 'translator')
-                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-700">
-                                                        <i class="fa-solid fa-language mr-1 text-[10px]"></i>Translator
-                                                    </span>
-                                                @else
-                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
-                                                        <i class="fa-solid fa-pen-nib mr-1 text-[10px]"></i>Author
-                                                    </span>
-                                                @endif
-                                            </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-center">
-                                                @if ($author['is_corresponding'])
+                                                <template x-if="author.is_corresponding">
                                                     <i class="fa-solid fa-check-circle text-emerald-500"></i>
-                                                @else
+                                                </template>
+                                                <template x-if="!author.is_corresponding">
                                                     <span class="text-gray-300">-</span>
-                                                @endif
+                                                </template>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-center">
-                                                @if ($author['include_in_browse'] ?? true)
+                                                <template x-if="author.include_in_browse">
                                                     <i class="fa-solid fa-check-circle text-emerald-500"></i>
-                                                @else
+                                                </template>
+                                                <template x-if="!author.include_in_browse">
                                                     <span class="text-gray-300">-</span>
-                                                @endif
+                                                </template>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-right">
+                                                @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
+                                                    <div class="flex items-center justify-end gap-1">
+                                                        <button type="button"
+                                                            :disabled="pubState.status === 3"
+                                                            @click="openContributorModal(author)"
+                                                            class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                            title="Edit">
+                                                            <i class="fa-solid fa-pen"></i>
+                                                        </button>
+                                                        <button type="button"
+                                                            :disabled="pubState.status === 3"
+                                                            @click="deleteContributor(author.id)"
+                                                            class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                            title="Remove">
+                                                            <i class="fa-solid fa-trash"></i>
+                                                        </button>
+                                                    </div>
+                                                @endjournalPermission
                                             </td>
                                         </tr>
-                                    @empty
+                                    </template>
+                                    <template x-if="allAuthors.length === 0">
                                         <tr>
                                             <td colspan="7" class="px-6 py-12 text-center">
                                                 <div class="flex flex-col items-center">
-                                                    <div
-                                                        class="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mb-3">
+                                                    <div class="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mb-3">
                                                         <i class="fa-solid fa-user-plus text-gray-400 text-xl"></i>
                                                     </div>
-                                                    <p class="text-sm font-medium text-gray-900">{{ $isId ? 'Belum ada kontributor' : 'No contributors yet' }}
-                                                    </p>
-                                                    <p class="text-xs text-gray-500 mt-1">{{ $isId ? 'Tambahkan penulis dan kontributor ke publikasi ini.' : 'Add authors and contributors to this publication.' }}</p>
+                                                    <p class="text-sm font-medium text-gray-900">No contributors yet</p>
+                                                    <p class="text-xs text-gray-500 mt-1">Add authors and contributors to this publication.</p>
                                                 </div>
                                             </td>
                                         </tr>
-                                    @endforelse
+                                    </template>
                                 </tbody>
                             </table>
                         </div>
@@ -4423,66 +5512,33 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                     {{-- ====== METADATA ====== --}}
                     <div x-show="pubTab === 'metadata'"
                         class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
-                            <h3 class="text-base font-bold text-gray-900">{{ $isId ? 'Metadata' : 'Metadata' }}</h3>
-                            <p class="text-xs text-gray-500 mt-0.5">{{ $isId ? 'Kata kunci dan metadata lainnya untuk pengindeksan.' : 'Keywords and other metadata for indexing.' }}</p>
+                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-base font-bold text-gray-900">Metadata</h3>
+                                <p class="text-xs text-gray-500 mt-0.5">Keywords and other metadata for indexing.</p>
+                            </div>
+                            <span x-show="savingStates.metadata === 'saved'" x-cloak class="text-xs font-medium text-emerald-600">
+                                <i class="fa-solid fa-check mr-1"></i> Saved
+                            </span>
                         </div>
-                        <form
-                            action="{{ route('journal.workflow.publication.metadata.update', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                            method="POST" class="p-6">
-                            @csrf
-                            <fieldset class="space-y-5" @if ($pubStatus == 3) disabled @endif>
-                                <div x-data='keywordInputCustom({{ json_encode($submission->keywords->pluck('content')->toArray()) }})' class="relative">
-                                    <label class="flex items-center text-sm font-medium text-gray-700 mb-1">
-                                        {{ $isId ? 'Kata Kunci' : 'Keywords' }}
-                                        <i class="fa-solid fa-circle-question text-gray-400 cursor-pointer ml-1.5" 
-                                           title="{{ $isId ? 'Tekan Enter atau koma untuk menambahkan kata kunci. Mulai mengetik untuk melihat saran.' : 'Press Enter or comma to add keywords. Start typing to see suggestions.' }}"></i>
-                                        <span class="text-xs text-gray-500 font-normal ml-2">{{ $isId ? '(Gunakan koma sebagai pemisah kata kunci)' : '(Use comma to separate keywords)' }}</span>
-                                    </label>
-                                    <input type="text" 
-                                        x-model="newTag"
-                                        @keydown.enter.prevent="handleEnter()"
-                                        @keydown.comma.prevent="addTag()"
-                                        @paste="handlePaste($event)"
-                                        @input="fetchSuggestions()"
-                                        @keydown.arrow-down.prevent="highlightDown()"
-                                        @keydown.arrow-up.prevent="highlightUp()"
-                                        @keydown.escape.prevent="showSuggestions = false"
-                                        class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm"
-                                        placeholder="{{ $isId ? 'Ketik kata kunci dan tekan Enter' : 'Type keyword and press Enter' }}">
-                                    
-                                    <div x-show="showSuggestions && suggestions.length > 0" 
-                                         @click.away="showSuggestions = false" 
-                                         class="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto"
-                                         x-cloak>
-                                        <template x-for="(suggestion, i) in suggestions" :key="suggestion">
-                                            <div @click="selectSuggestion(suggestion)" 
-                                                 :class="{'bg-indigo-50 text-indigo-900': i === highlightedIndex, 'text-gray-700': i !== highlightedIndex}"
-                                                 class="cursor-pointer select-none relative py-2 pl-3 pr-9 hover:bg-indigo-50 text-sm"
-                                                 x-text="suggestion">
-                                            </div>
-                                        </template>
-                                    </div>
-
-                                    <template x-for="(tag, index) in tags" :key="tag">
-                                        <input type="hidden" :name="'keywords[' + index + ']'" :value="tag">
-                                    </template>
-
-                                    <div class="flex flex-wrap gap-2 mt-3">
-                                        <template x-for="(tag, index) in tags" :key="tag">
-                                            <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-gray-200 rounded-full text-xs text-gray-700 font-medium shadow-sm transition hover:border-gray-300">
-                                                <span x-text="tag"></span>
-                                                <button type="button" @click="removeTag(index)" 
-                                                    class="ml-1 text-red-500 hover:text-red-700 font-bold focus:outline-none text-sm leading-none">&times;</button>
-                                            </span>
-                                        </template>
-                                    </div>
+                        <form @submit.prevent="saveMetadata()" class="p-6">
+                            <fieldset class="space-y-5" :disabled="pubState.status === 3 || savingStates.metadata === 'saving'">
+                                <div x-data="keywordInputShow(@js($submission->keywords->pluck('content')->toArray()), {{ $pubStatus == 3 ? 'true' : 'false' }})">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Keywords</label>
+                                    <input type="text" x-ref="keywordInput"
+                                        class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
+                                        placeholder="Type keyword and press Enter">
+                                    <p class="mt-1 text-xs text-gray-500">Press Enter or comma to add keywords. Start typing to see suggestions.</p>
                                 </div>
 
-                                <div class="flex justify-end pt-4 border-t border-gray-100">
+                                <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+                                    <span x-show="savingStates.metadata === 'saved'" x-cloak class="text-xs text-emerald-600 font-medium">
+                                        Saved &#10003;
+                                    </span>
                                     <button type="submit"
                                         class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                        <i class="fa-solid fa-save mr-2"></i> {{ $isId ? 'Simpan' : 'Save' }}
+                                        <i class="fa-solid mr-2" :class="savingStates.metadata === 'saving' ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+                                        <span x-text="savingStates.metadata === 'saving' ? 'Saving...' : (savingStates.metadata === 'saved' ? 'Saved ✓' : 'Save')">Save</span>
                                     </button>
                                 </div>
                             </fieldset>
@@ -4492,202 +5548,203 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                     {{-- ====== REFERENCES ====== --}}
                     <div x-show="pubTab === 'references'"
                         class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
-                            <h3 class="text-base font-bold text-gray-900">{{ $isId ? 'Referensi' : 'References' }}</h3>
-                            <p class="text-xs text-gray-500 mt-0.5">{{ $isId ? 'Kelola referensi artikel untuk pengindeksan.' : 'Manage article references for indexing.' }}</p>
+                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-base font-bold text-gray-900">References</h3>
+                                <p class="text-xs text-gray-500 mt-0.5">Manage article references for indexing.</p>
+                            </div>
+                            <span x-show="savingStates.references === 'saved'" x-cloak class="text-xs font-medium text-emerald-600">
+                                <i class="fa-solid fa-check mr-1"></i> Saved
+                            </span>
                         </div>
-                        <form
-                            action="{{ route('journal.workflow.publication.references.update', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                            method="POST" class="p-6">
-                            @csrf
-                            <fieldset class="space-y-5" @if ($pubStatus == 3) disabled @endif>
+                        <form @submit.prevent="saveReferences()" class="p-6">
+                            <fieldset class="space-y-5" :disabled="pubState.status === 3 || savingStates.references === 'saving'">
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Referensi' : 'References' }}</label>
-                                    <textarea name="references" rows="15"
-                                        class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm leading-6"
-                                        placeholder="{{ $isId ? 'Tempel referensi Anda di sini...' : 'Paste your references here...' }}">{{ old('references', $publication->references ?? $submission->references) }}</textarea>
-                                    <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Sediakan daftar referensi untuk karya Anda.' : 'Provide a list of references for your work.' }}
-                                    </p>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">References</label>
+                                    <textarea name="references" rows="15" x-model="pubState.references"
+                                        class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm leading-6 disabled:bg-gray-50"
+                                        placeholder="Paste your references here..."></textarea>
+                                    <p class="mt-1 text-xs text-gray-500">Provide a list of references for your work.</p>
                                 </div>
 
-                                <div class="flex justify-end pt-4 border-t border-gray-100">
+                                <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+                                    <span x-show="savingStates.references === 'saved'" x-cloak class="text-xs text-emerald-600 font-medium">
+                                        Saved &#10003;
+                                    </span>
                                     <button type="submit"
                                         class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                        <i class="fa-solid fa-save mr-2"></i> {{ $isId ? 'Simpan Referensi' : 'Save References' }}
+                                        <i class="fa-solid mr-2" :class="savingStates.references === 'saving' ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+                                        <span x-text="savingStates.references === 'saving' ? 'Saving...' : (savingStates.references === 'saved' ? 'Saved ✓' : 'Save References')">Save References</span>
                                     </button>
                                 </div>
                             </fieldset>
                         </form>
                     </div>
-
 
                     {{-- ====== SEO CHECK (Google Scholar) ====== --}}
                     <div x-show="pubTab === 'seo'" class="h-full">
                         <x-google-scholar-seo :analysis="$seoAnalysis" />
                     </div>
-                                        {{-- ====== ISSUE (SCHEDULING) ====== --}}
+
+                    {{-- ====== ISSUE (SCHEDULING) ====== --}}
                     <div x-show="pubTab === 'issue'"
                         class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
-                            <h3 class="text-base font-bold text-gray-900">{{ $isId ? 'Nomor Terbitan' : 'Issue' }}</h3>
-                            <p class="text-xs text-gray-500 mt-0.5">{{ $isId ? 'Jadwalkan publikasi ini ke suatu nomor terbitan.' : 'Schedule this publication to an issue.' }}</p>
+                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-base font-bold text-gray-900">Issue</h3>
+                                <p class="text-xs text-gray-500 mt-0.5">Assign this publication to an issue and manage publication details.</p>
+                            </div>
+                            <span x-show="savingStates.issue === 'saved'" x-cloak class="text-xs font-medium text-emerald-600">
+                                <i class="fa-solid fa-check mr-1"></i> Saved
+                            </span>
                         </div>
-                        <form
-                            action="{{ route('journal.workflow.publication.issue.assign', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                            method="POST" enctype="multipart/form-data" class="p-6">
-                            @csrf
-                            <fieldset class="space-y-5" @if ($pubStatus == 3) disabled @endif>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                    <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Nomor Terbitan' : 'Issue' }} <span
-                                                class="text-red-500">*</span></label>
-                                        <template x-if="isLoadingIssues">
-                                            <div class="flex items-center py-2 text-sm text-gray-500">
-                                                <i class="fa-solid fa-spinner fa-spin mr-2"></i> {{ $isId ? 'Memuat...' : 'Loading...' }}
-                                            </div>
-                                        </template>
-                                        <template x-if="!isLoadingIssues">
-                                            <select name="issue_id" required
-                                                class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
-                                                <option value="">{{ $isId ? '-- Pilih Nomor Terbitan --' : '-- Select Issue --' }}</option>
-                                                <template x-for="issue in issues" :key="issue.id">
-                                                    <option :value="issue.id"
-                                                        :selected="issue.id === '{{ $publication->issue_id ?? '' }}'"
-                                                        x-text="issue.label">
-                                                    </option>
-                                                </template>
-                                            </select>
-                                        </template>
-                                    </div>
 
+                        <div class="p-6 space-y-6">
+                            {{-- OJS 3.x FieldSelectIssue Status Block (outside form to prevent nested forms) --}}
+                            <div class="rounded-lg border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                                :class="pubState.status === 3 ? 'bg-emerald-50 border-emerald-200' : (pubState.status === 2 ? 'bg-blue-50 border-blue-200' : (pubState.issue_id ? 'bg-indigo-50 border-indigo-200' : 'bg-gray-50 border-gray-200'))">
+                                <div class="flex items-start gap-3">
+                                    <i class="fa-solid mt-0.5 text-lg"
+                                        :class="pubState.status === 3 ? 'fa-check-circle text-emerald-500' : (pubState.status === 2 ? 'fa-calendar-check text-blue-500' : (pubState.issue_id ? 'fa-book text-indigo-500' : 'fa-circle-info text-gray-400'))"></i>
                                     <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Bagian/Rubrik' : 'Section' }}</label>
-                                        <template x-if="isLoadingSections">
-                                            <div class="flex items-center py-2 text-sm text-gray-500">
-                                                <i class="fa-solid fa-spinner fa-spin mr-2"></i> {{ $isId ? 'Memuat...' : 'Loading...' }}
-                                            </div>
-                                        </template>
-                                        <template x-if="!isLoadingSections">
-                                            <select name="section_id"
-                                                class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
-                                                <option value="">{{ $isId ? '-- Pilih Bagian --' : '-- Select Section --' }}</option>
-                                                <template x-for="section in sections" :key="section.id">
-                                                    <option :value="section.id"
-                                                        :selected="section
-                                                            .id ==
-                                                            '{{ $publication->section_id ?? ($submission->section_id ?? '') }}'"
-                                                        x-text="section.name"></option>
-                                                </template>
-                                            </select>
-                                        </template>
+                                        <p class="text-sm font-semibold text-gray-900"
+                                            x-text="pubState.status === 3 ? ('Published in ' + (pubState.issue_identifier || 'Issue')) : (pubState.status === 2 ? ('Scheduled for publication in ' + (pubState.issue_identifier || 'Issue')) : (pubState.issue_id ? ('Assigned to ' + (pubState.issue_identifier || 'Issue')) : 'Not assigned to an issue'))">
+                                        </p>
+                                        <p class="text-xs text-gray-600 mt-0.5"
+                                            x-text="pubState.status === 3 ? 'This version is published.' : (pubState.status === 2 ? 'Will be published when the issue is published, or click Publish to publish now.' : (pubState.issue_id ? 'Click Schedule For Publication or Publish in the header to complete.' : 'Select an issue below or click Assign to Issue.'))">
+                                        </p>
                                     </div>
                                 </div>
-
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                    <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Halaman' : 'Pages' }}</label>
-                                        <input type="text" name="pages"
-                                            value="{{ old('pages', $publication->pages ?? '') }}"
-                                            placeholder="e.g., 1-12"
-                                            class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                                @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <button type="button" x-show="pubState.status !== 3" @click="openAssignIssueModal()"
+                                            class="inline-flex items-center px-3 py-1.5 border border-gray-300 text-xs font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 shadow-sm">
+                                            <i class="fa-solid fa-book-open mr-1.5 text-indigo-500"></i>
+                                            <span x-text="pubState.issue_id ? 'Change Issue' : 'Assign to Issue'"></span>
+                                        </button>
+                                        <button type="button" x-show="pubState.status === 2 || (pubState.issue_id && pubState.status !== 3)"
+                                            @click="openUnscheduleModal()"
+                                            class="inline-flex items-center px-3 py-1.5 border border-gray-300 text-xs font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 shadow-sm">
+                                            <i class="fa-solid fa-calendar-xmark mr-1.5 text-gray-500"></i> Unschedule
+                                        </button>
                                     </div>
+                                @endjournalPermission
+                            </div>
 
-                                    <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Tanggal Terbit' : 'Date Published' }}</label>
-                                        <input type="date" name="date_published"
-                                            value="{{ old('date_published', $publication->date_published?->format('Y-m-d') ?? '') }}"
-                                            class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
-                                    </div>
-                                </div>
-
-                                {{-- URL Path & Cover Image --}}
-                                <div class="grid grid-cols-1 gap-5">
-                                    <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Jalur URL' : 'URL Path' }} <span
-                                                class="text-gray-400 font-normal">{{ $isId ? '(Opsional)' : '(Optional)' }}</span></label>
-                                        <div class="flex items-center">
-                                            <span
-                                                class="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-gray-300 bg-gray-50 text-gray-500 text-sm h-[42px]">
-                                                /article/
-                                            </span>
-                                            <input type="text" name="url_path"
-                                                value="{{ old('url_path', $publication->url_path ?? '') }}"
-                                                placeholder="custom-slug"
-                                                class="flex-1 rounded-r-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                            <form @submit.prevent="saveIssue($event)" enctype="multipart/form-data">
+                                <fieldset class="space-y-5" :disabled="pubState.status === 3 || savingStates.issue === 'saving'">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-1">Issue</label>
+                                            <select name="issue_id" x-model="issueFormId"
+                                                class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-50">
+                                                <option value="">-- Select Issue --</option>
+                                                <optgroup label="Future Issues" x-show="futureIssues.length > 0">
+                                                    <template x-for="issue in futureIssues" :key="issue.id">
+                                                        <option :value="issue.id" :selected="issue.id === issueFormId" x-text="issue.label"></option>
+                                                    </template>
+                                                </optgroup>
+                                                <optgroup label="Back Issues" x-show="backIssues.length > 0">
+                                                    <template x-for="issue in backIssues" :key="issue.id">
+                                                        <option :value="issue.id" :selected="issue.id === issueFormId" x-text="issue.label"></option>
+                                                    </template>
+                                                </optgroup>
+                                            </select>
                                         </div>
-                                        <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Jalur opsional untuk digunakan dalam URL sebagai pengganti ID.' : 'An optional path to use in the URL instead of the ID.' }}</p>
-                                    </div>
 
-                                    <div x-data="{ coverPreview: '{{ $publication->cover_image_path ? Storage::disk('public')->url($publication->cover_image_path) : '' }}' }">
-                                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Gambar Sampul' : 'Cover Image' }}</label>
-
-                                        <template x-if="coverPreview">
-                                            <div class="mb-3 flex items-start gap-4 p-3 bg-gray-50 border rounded-lg">
-                                                <img :src="coverPreview"
-                                                    alt="Cover Image"
-                                                    class="h-20 w-auto rounded shadow-sm object-cover">
-                                                <div>
-                                                    <div class="text-sm font-medium text-gray-900">{{ $isId ? 'Pratinjau Gambar Sampul' : 'Cover Image Preview' }}</div>
-                                                    @if ($publication->cover_image_path)
-                                                        <button type="button"
-                                                            @click="if(confirm('{{ $isId ? 'Hapus gambar sampul?' : 'Delete cover image?' }}')) {
-                                                                fetch('{{ route('journal.workflow.publication.cover-image.delete', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}', {
-                                                                    method: 'DELETE',
-                                                                    headers: {'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Content-Type': 'application/json'}
-                                                                }).then(() => { coverPreview = ''; document.getElementById('cover_image').value = ''; });
-                                                            }"
-                                                            class="text-red-600 text-xs mt-1 hover:underline block">{{ $isId ? 'Hapus Gambar Sampul' : 'Remove Cover Image' }}</button>
-                                                    @else
-                                                        <button type="button" @click="coverPreview = ''; document.getElementById('cover_image').value = '';"
-                                                            class="text-red-600 text-xs mt-1 hover:underline block">{{ $isId ? 'Hapus Gambar Sampul' : 'Remove Cover Image' }}</button>
-                                                    @endif
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-1">Section</label>
+                                            <template x-if="isLoadingSections">
+                                                <div class="flex items-center py-2 text-sm text-gray-500">
+                                                    <i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading...
                                                 </div>
-                                            </div>
-                                        </template>
-
-                                        <input type="file" id="cover_image" name="cover_image" accept="image/*"
-                                            @change="coverPreview = $event.target.files[0] ? URL.createObjectURL($event.target.files[0]) : ''"
-                                            class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 transition-colors">
-                                        <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Format: JPG, PNG, WEBP.' : 'Formats: JPG, PNG, WEBP.' }}</p>
-                                    </div>
-                                </div>
-
-                                @if ($publication->issue_id)
-                                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                                        <div class="flex items-center">
-                                            <i class="fa-solid fa-calendar-check text-blue-500 mr-3"></i>
-                                            <div>
-                                                <p class="text-sm font-medium text-blue-800">{{ $isId ? 'Saat Ini Dijadwalkan' : 'Currently Scheduled' }}</p>
-                                                <p class="text-xs text-blue-600">
-                                                    {{ $publication->issue->identifier ?? 'Unknown Issue' }}
-                                                </p>
-                                            </div>
+                                            </template>
+                                            <template x-if="!isLoadingSections">
+                                                <select name="section_id" x-model="pubState.section_id"
+                                                    class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-50">
+                                                    <option value="">-- Select Section --</option>
+                                                    <template x-for="section in sections" :key="section.id">
+                                                        <option :value="section.id"
+                                                            :selected="String(section.id) === String(pubState.section_id || '')"
+                                                            x-text="section.name"></option>
+                                                    </template>
+                                                </select>
+                                            </template>
                                         </div>
                                     </div>
-                                @endif
 
-                                <div class="flex justify-between pt-4 border-t border-gray-100">
-                                    @if ($publication->issue_id)
-                                        <form
-                                            action="{{ route('journal.workflow.publication.unschedule', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                                            method="POST">
-                                            @csrf
-                                            <button type="submit"
-                                                class="inline-flex items-center px-4 py-2 border border-gray-200 text-sm font-medium rounded-lg text-gray-600 bg-white hover:bg-gray-50">
-                                                <i class="fa-solid fa-calendar-xmark mr-2"></i> {{ $isId ? 'Batal Jadwalkan' : 'Unschedule' }}
-                                            </button>
-                                        </form>
-                                    @else
-                                        <div></div>
-                                    @endif
-                                    <button type="submit"
-                                        class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                        <i class="fa-solid fa-calendar-check mr-2"></i>
-                                        {{ $isId ? 'Simpan' : 'Save' }}
-                                    </button>
-                                </div>
-                            </fieldset>
-                        </form>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-1">Pages</label>
+                                            <input type="text" name="pages" x-model="pubState.pages"
+                                                placeholder="e.g., 1-12"
+                                                class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-50">
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-1">Date Published</label>
+                                            <input type="date" name="date_published" x-model="pubState.date_published"
+                                                class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-50">
+                                        </div>
+                                    </div>
+
+                                    {{-- URL Path & Cover Image --}}
+                                    <div class="grid grid-cols-1 gap-5">
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-1">URL Path <span
+                                                    class="text-gray-400 font-normal">(Optional)</span></label>
+                                            <div class="flex items-center">
+                                                <span
+                                                    class="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-gray-300 bg-gray-50 text-gray-500 text-sm h-[42px]">
+                                                    /article/
+                                                </span>
+                                                <input type="text" name="url_path" x-model="pubState.url_path"
+                                                    placeholder="custom-slug"
+                                                    class="flex-1 rounded-r-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-50">
+                                            </div>
+                                            <p class="mt-1 text-xs text-gray-500">An optional path to use in the URL instead of the ID.</p>
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">Cover Image</label>
+
+                                            <template x-if="coverPreview || pubState.cover_image_url">
+                                                <div class="mb-3 flex items-start gap-4 p-3 bg-gray-50 border rounded-lg">
+                                                    <img :src="coverPreview || pubState.cover_image_url"
+                                                        alt="Cover Image"
+                                                        class="h-20 w-auto rounded shadow-sm object-cover">
+                                                    <div>
+                                                        <div class="text-sm font-medium text-gray-900">Cover Image Preview</div>
+                                                        <button type="button"
+                                                            :disabled="pubState.status === 3"
+                                                            @click="deleteCoverImage()"
+                                                            class="text-red-600 text-xs mt-1 hover:underline block disabled:opacity-50 disabled:cursor-not-allowed">
+                                                            Remove Cover Image
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </template>
+
+                                            <input type="file" id="cover_image" name="cover_image" accept="image/*"
+                                                @change="coverPreview = $event.target.files[0] ? URL.createObjectURL($event.target.files[0]) : ''"
+                                                class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 transition-colors">
+                                            <p class="mt-1 text-xs text-gray-500">Formats: JPG, PNG, WEBP.</p>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+                                        <span x-show="savingStates.issue === 'saved'" x-cloak class="text-xs text-emerald-600 font-medium">
+                                            Saved &#10003;
+                                        </span>
+                                        <button type="submit"
+                                            class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                            <i class="fa-solid mr-2" :class="savingStates.issue === 'saving' ? 'fa-spinner fa-spin' : 'fa-calendar-check'"></i>
+                                            <span x-text="savingStates.issue === 'saving' ? 'Saving...' : (savingStates.issue === 'saved' ? 'Saved ✓' : 'Save')">Save</span>
+                                        </button>
+                                    </div>
+                                </fieldset>
+                            </form>
+                        </div>
                     </div>
 
                     {{-- ====== GALLEYS (Publication Formats) ====== --}}
@@ -4696,14 +5753,14 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                         <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
                             <div>
                                 <h3 class="text-base font-bold text-gray-900">
-                                    <i class="fa-solid fa-file-pdf text-red-500 mr-2"></i>{{ $isId ? 'Galley Publikasi' : 'Publication Galleys' }}
+                                    <i class="fa-solid fa-file-pdf text-red-500 mr-2"></i>Publication Galleys
                                 </h3>
-                                <p class="text-xs text-gray-500 mt-0.5">{{ $isId ? 'Format akhir yang tersedia untuk pembaca (PDF, HTML, EPUB).' : 'Final formats available to readers (PDF, HTML, EPUB).' }}</p>
+                                <p class="text-xs text-gray-500 mt-0.5">Final formats available to readers (PDF, HTML, EPUB).</p>
                             </div>
                             @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
-                                <button @click="openAddGalley()" @if ($pubStatus == 3) disabled @endif
+                                <button type="button" @click="openAddGalley()" :disabled="pubState.status === 3"
                                     class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                                    <i class="fa-solid fa-plus mr-2"></i> {{ $isId ? 'Tambah Galley' : 'Add Galley' }}
+                                    <i class="fa-solid fa-plus mr-2"></i> Add Galley
                                 </button>
                             @endjournalPermission
                         </div>
@@ -4713,252 +5770,214 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'Format' : 'Format' }}</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'File / URL' : 'File / URL' }}</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'Bahasa' : 'Language' }}</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'Tipe' : 'Type' }}</th>
-                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">
-                                            {{ $isId ? 'Aksi' : 'Actions' }}</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Format</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">File / URL</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Language</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Type</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody class="bg-white divide-y divide-gray-200">
-                                    @forelse($submission->galleys as $galley)
+                                    <template x-for="galley in galleys" :key="galley.id">
                                         <tr class="hover:bg-gray-50 transition-colors">
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                <span
-                                                    class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold {{ $galley->label_color }}">
-                                                    <i class="fa-solid {{ $galley->label_icon }} mr-1.5"></i>
-                                                    {{ $galley->label }}
+                                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold"
+                                                    :class="galley.label_color || 'bg-gray-100 text-gray-800'">
+                                                    <i class="fa-solid mr-1.5" :class="galley.label_icon || 'fa-file'"></i>
+                                                    <span x-text="galley.label"></span>
                                                 </span>
-                                                @if ($galley->url_path)
-                                                    <span class="block text-xs text-gray-400 mt-1">
-                                                        /{{ $galley->url_path }}
-                                                    </span>
-                                                @endif
+                                                <template x-if="galley.url_path">
+                                                    <span class="block text-xs text-gray-400 mt-1" x-text="'/' + galley.url_path"></span>
+                                                </template>
                                             </td>
                                             <td class="px-6 py-4">
-                                                <div class="flex items-center">
-                                                    <div>
-                                                        @if ($galley->is_remote)
-                                                            <p class="text-sm font-medium text-gray-900 truncate max-w-xs"
-                                                                title="{{ $galley->url_remote }}">
-                                                                {{ Str::limit($galley->url_remote, 40) }}
-                                                            </p>
-                                                        @else
-                                                            <p class="text-sm font-medium text-gray-900">
-                                                                {{ $galley->file->file_name ?? ($isId ? 'Tidak ada file' : 'No file') }}
-                                                            </p>
-                                                            @if ($galley->file)
-                                                                <p class="text-xs text-gray-500">
-                                                                    {{ number_format($galley->file->file_size / 1024, 0) }}
-                                                                    KB
-                                                                </p>
-                                                            @endif
-                                                        @endif
-                                                    </div>
+                                                <div>
+                                                    <template x-if="galley.is_remote">
+                                                        <p class="text-sm font-medium text-gray-900 truncate max-w-xs"
+                                                            :title="galley.url_remote"
+                                                            x-text="galley.url_remote"></p>
+                                                    </template>
+                                                    <template x-if="!galley.is_remote">
+                                                        <div>
+                                                            <p class="text-sm font-medium text-gray-900" x-text="galley.file_name || 'No file'"></p>
+                                                            <template x-if="galley.file_size_kb">
+                                                                <p class="text-xs text-gray-500" x-text="galley.file_size_kb + ' KB'"></p>
+                                                            </template>
+                                                        </div>
+                                                    </template>
                                                 </div>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                <span
-                                                    class="text-sm text-gray-600">{{ $galley->locale_name }}</span>
+                                                <span class="text-sm text-gray-600" x-text="galley.locale_name || galley.locale"></span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                @if ($galley->is_remote)
-                                                    <span
-                                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                                                        <i class="fa-solid fa-link mr-1"></i> {{ $isId ? 'Tautan Luar' : 'Remote' }}
+                                                <template x-if="galley.is_remote">
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                                                        <i class="fa-solid fa-link mr-1"></i> Remote
                                                     </span>
-                                                @else
-                                                    <span
-                                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700">
-                                                        <i class="fa-solid fa-hdd mr-1"></i> {{ $isId ? 'Lokal' : 'Local' }}
+                                                </template>
+                                                <template x-if="!galley.is_remote">
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700">
+                                                        <i class="fa-solid fa-hdd mr-1"></i> Local
                                                     </span>
-                                                @endif
+                                                </template>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-right">
                                                 <div class="flex items-center justify-end gap-1">
-                                                    @if ($galley->download_url)
-                                                        <a href="{{ $galley->download_url }}" target="_blank"
+                                                    <template x-if="galley.download_url">
+                                                        <a :href="galley.download_url" target="_blank"
                                                             class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
-                                                            title="{{ $isId ? 'Unduh / Lihat' : 'Download / View' }}">
-                                                            <i
-                                                                class="fa-solid fa-{{ $galley->is_remote ? 'external-link' : 'download' }}"></i>
+                                                            title="Download / View">
+                                                            <i class="fa-solid" :class="galley.is_remote ? 'fa-external-link' : 'fa-download'"></i>
                                                         </a>
-                                                    @endif
+                                                    </template>
                                                     @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
                                                         <button type="button"
-                                                            @click='openEditGalley({{ json_encode([
-                                                                'id' => $galley->id,
-                                                                'label' => $galley->label,
-                                                                'locale' => $galley->locale,
-                                                                'url_path' => $galley->url_path,
-                                                                'url_remote' => $galley->url_remote,
-                                                                'is_remote' => $galley->is_remote,
-                                                            ], JSON_HEX_APOS | JSON_HEX_QUOT) }})'
-                                                            @if ($pubStatus == 3) disabled @endif
+                                                            @click="openEditGalley(galley)"
+                                                            :disabled="pubState.status === 3"
                                                             class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                                             title="Edit">
                                                             <i class="fa-solid fa-pen"></i>
                                                         </button>
-                                                        <form
-                                                            action="{{ route('journal.workflow.galley.destroy', ['journal' => $journal->slug, 'submission' => $submission->slug, 'galley' => $galley->id]) }}"
-                                                            method="POST" class="inline"
-                                                            onsubmit="return confirm('{{ $isId ? 'Apakah Anda yakin ingin menghapus galley ini?' : 'Are you sure you want to delete this galley?' }}')">
-                                                            @csrf
-                                                            @method('DELETE')
-                                                            <button type="submit"
-                                                                @if ($pubStatus == 3) disabled @endif
-                                                                class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                                                title="{{ $isId ? 'Hapus' : 'Delete' }}">
-                                                                <i class="fa-solid fa-trash"></i>
-                                                            </button>
-                                                        </form>
-                                                    @endjournalPermission
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="5" class="px-6 py-12 text-center">
-                                                <div class="flex flex-col items-center">
-                                                    <div
-                                                        class="w-16 h-16 bg-gradient-to-br from-indigo-100 to-purple-100 rounded-full flex items-center justify-center mb-4">
-                                                        <i class="fa-solid fa-file-pdf text-indigo-400 text-2xl"></i>
-                                                    </div>
-                                                    <p class="text-sm font-semibold text-gray-900">{{ $isId ? 'Belum ada galley yang diunggah' : 'No galleys uploaded yet' }}</p>
-                                                    <p class="text-xs text-gray-500 mt-1 max-w-xs">{{ $isId ? 'Unggah file PDF, HTML, atau EPUB agar pembaca dapat mengakses artikel.' : 'Upload PDF, HTML, or EPUB files so readers can access the article.' }}</p>
-                                                    @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
-                                                        <button @click="openAddGalley()"
-                                                            @if ($pubStatus == 3) disabled @endif
-                                                            class="mt-4 inline-flex items-center px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 rounded-lg hover:bg-indigo-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                                                            <i class="fa-solid fa-plus mr-2"></i> {{ $isId ? 'Tambah galley pertama Anda' : 'Add your first galley' }}
+                                                        <button type="button"
+                                                            @click="deleteGalley(galley.id)"
+                                                            :disabled="pubState.status === 3"
+                                                            class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                            title="Delete">
+                                                            <i class="fa-solid fa-trash"></i>
                                                         </button>
                                                     @endjournalPermission
                                                 </div>
                                             </td>
                                         </tr>
-                                    @endforelse
+                                    </template>
+                                    <template x-if="galleys.length === 0">
+                                        <tr>
+                                            <td colspan="5" class="px-6 py-12 text-center">
+                                                <div class="flex flex-col items-center">
+                                                    <div class="w-16 h-16 bg-gradient-to-br from-indigo-100 to-purple-100 rounded-full flex items-center justify-center mb-4">
+                                                        <i class="fa-solid fa-file-pdf text-indigo-400 text-2xl"></i>
+                                                    </div>
+                                                    <p class="text-sm font-semibold text-gray-900">No galleys uploaded yet</p>
+                                                    <p class="text-xs text-gray-500 mt-1 max-w-xs">Upload PDF, HTML, or EPUB files so readers can access the article.</p>
+                                                    @journalPermission([\App\Models\Role::LEVEL_MANAGER, \App\Models\Role::LEVEL_SECTION_EDITOR], $journal->id)
+                                                        <button type="button" @click="openAddGalley()"
+                                                            :disabled="pubState.status === 3"
+                                                            class="mt-4 inline-flex items-center px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 rounded-lg hover:bg-indigo-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                                                            <i class="fa-solid fa-plus mr-2"></i> Add your first galley
+                                                        </button>
+                                                    @endjournalPermission
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </template>
                                 </tbody>
                             </table>
                         </div>
 
-                        {{-- Info Box --}}
-                        @if (!$submission->hasGalleys())
-                            <div class="bg-amber-50 border-t border-amber-200 px-6 py-4">
-                                <div class="flex">
-                                    <i
-                                        class="fa-solid fa-exclamation-triangle text-amber-500 mt-0.5 mr-3 flex-shrink-0"></i>
-                                    <div>
-                                        <p class="text-sm font-medium text-amber-800">{{ $isId ? 'Wajib untuk Publikasi' : 'Required for Publication' }}</p>
-                                        <p class="text-xs text-amber-700 mt-0.5">
-                                            {{ $isId ? 'Setidaknya satu galley (misalnya, PDF) harus diunggah sebelum artikel dapat diterbitkan.' : 'At least one galley (e.g., PDF) must be uploaded before the article can be published.' }}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        @endif
-                    </div>
-
-                    {{-- ====== LICENSE & DOI ====== --}}
-                    <div x-show="pubTab === 'license'"
-                        class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
-                            <h3 class="text-base font-bold text-gray-900">{{ $isId ? 'Izin & Pengungkapan' : 'Permissions & Disclosure' }}</h3>
-                            <p class="text-xs text-gray-500 mt-0.5">{{ $isId ? 'Informasi Hak Cipta dan Lisensi' : 'Copyright and License Information' }}
+                        <div x-show="galleys.length === 0" class="bg-blue-50 border-t border-blue-100 px-6 py-3">
+                            <p class="text-xs text-blue-700 flex items-center">
+                                <i class="fa-solid fa-circle-info mr-2 text-blue-500"></i>
+                                Galleys provide downloadable reader formats (PDF, HTML, EPUB). You can still schedule or publish this submission without galleys per OJS 3.x defaults.
                             </p>
                         </div>
-                        <form
-                            action="{{ route('journal.workflow.publication.license.update', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}"
-                            method="POST" class="p-6">
-                            @csrf
-                            <fieldset class="space-y-5" @if ($pubStatus == 3) disabled @endif>
+                    </div>
+
+                    {{-- ====== LICENSE & FUNDING ====== --}}
+                    <div x-show="pubTab === 'license'"
+                        class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-base font-bold text-gray-900">Permissions & Disclosure</h3>
+                                <p class="text-xs text-gray-500 mt-0.5">Copyright and License Information</p>
+                            </div>
+                            <span x-show="savingStates.license === 'saved'" x-cloak class="text-xs font-medium text-emerald-600">
+                                <i class="fa-solid fa-check mr-1"></i> Saved
+                            </span>
+                        </div>
+                        <form @submit.prevent="saveLicense()" class="p-6">
+                            <fieldset class="space-y-5" :disabled="pubState.status === 3 || savingStates.license === 'saving'">
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                                     <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Pemegang Hak Cipta' : 'Copyright Holder' }}</label>
-                                        <input type="text" name="copyright_holder"
-                                            value="{{ old('copyright_holder', $publication->copyright_holder ?? '') }}"
-                                            placeholder="{{ $isId ? 'misalnya, Penulis' : 'e.g., The Author(s)' }}"
-                                            class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                                        <label class="block text-sm font-medium text-gray-700 mb-1">Copyright Holder</label>
+                                        <input type="text" name="copyright_holder" x-model="pubState.copyright_holder"
+                                            placeholder="e.g., The Author(s)"
+                                            class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-50">
                                     </div>
 
                                     <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Tahun Hak Cipta' : 'Copyright Year' }}</label>
-                                        <input type="number" name="copyright_year"
-                                            value="{{ old('copyright_year', $publication->copyright_year ?? date('Y')) }}"
+                                        <label class="block text-sm font-medium text-gray-700 mb-1">Copyright Year</label>
+                                        <input type="number" name="copyright_year" x-model="pubState.copyright_year"
                                             min="1900" max="2100"
-                                            class="block w-32 rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                                            class="block w-32 rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-50">
                                     </div>
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'URL Lisensi' : 'License URL' }}</label>
-                                    <input type="url" name="license_url"
-                                        value="{{ old('license_url', $publication->license_url ?? '') }}"
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">License URL</label>
+                                    <input type="url" name="license_url" x-model="pubState.license_url"
                                         placeholder="https://creativecommons.org/licenses/by/4.0/"
-                                        class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
-                                    <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Lisensi umum: CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0' : 'Common licenses: CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0' }}</p>
+                                        class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-50">
+                                    <p class="mt-1 text-xs text-gray-500">Common licenses: CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0</p>
                                 </div>
 
-                                {{-- â”€â”€ FUNDING INFORMATION â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ --}}
-                                <div x-data='fundingManager(@js($publication->funding_info ?? []))' class="pt-4 border-t border-gray-100">
+                                {{-- ── FUNDING INFORMATION ─────────────────────────────────── --}}
+                                <div class="pt-4 border-t border-gray-100">
                                     <div class="flex items-center justify-between mb-3">
                                         <div>
-                                            <label class="block text-sm font-medium text-gray-700">{{ $isId ? 'Informasi Pendanaan' : 'Funding Information' }}</label>
-                                            <p class="text-xs text-gray-500 mt-0.5">{{ $isId ? 'Sumber pendanaan penelitian. Dibutuhkan untuk deposit Crossref dan kepatuhan funder.' : 'Research funding sources. Required for Crossref deposits and funder compliance.' }}</p>
+                                            <label class="block text-sm font-medium text-gray-700">Funding Information</label>
+                                            <p class="text-xs text-gray-500 mt-0.5">Research funding sources. Required for Crossref deposit and funder compliance.</p>
                                         </div>
-                                        <button type="button" @click="addFunder()"
-                                            class="inline-flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium">
-                                            <i class="fa-solid fa-plus"></i> {{ $isId ? 'Tambah Funder' : 'Add Funder' }}
+                                        <button type="button" @click="addFunder()" :disabled="pubState.status === 3"
+                                            class="inline-flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium disabled:opacity-50 disabled:cursor-not-allowed">
+                                            <i class="fa-solid fa-plus"></i> Add Funder
                                         </button>
                                     </div>
 
-                                    <template x-for="(funder, index) in funders" :key="index">
+                                    <template x-for="(funder, index) in pubState.funding_info" :key="index">
                                         <div class="bg-gray-50 rounded-lg p-4 mb-3 border border-gray-200">
                                             <div class="flex items-start justify-between mb-3">
                                                 <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider" x-text="'Funder ' + (index + 1)"></span>
-                                                <button type="button" @click="removeFunder(index)"
-                                                    class="text-red-400 hover:text-red-600 text-xs">
+                                                <button type="button" @click="removeFunder(index)" :disabled="pubState.status === 3"
+                                                    class="text-red-400 hover:text-red-600 text-xs disabled:opacity-50 disabled:cursor-not-allowed">
                                                     <i class="fa-solid fa-trash"></i>
                                                 </button>
                                             </div>
                                             <div class="grid grid-cols-1 gap-3">
                                                 <div>
-                                                    <label class="block text-xs font-medium text-gray-600 mb-1">{{ $isId ? 'Nama Funder' : 'Funder Name' }} <span class="text-red-500">*</span></label>
+                                                    <label class="block text-xs font-medium text-gray-600 mb-1">Funder Name <span class="text-red-500">*</span></label>
                                                     <input type="text" x-model="funder.funder_name"
-                                                        placeholder="e.g., Kementerian Pendidikan dan Kebudayaan"
-                                                        class="block w-full text-sm rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                                                        placeholder="e.g., National Science Foundation"
+                                                        class="block w-full text-sm rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-100">
                                                 </div>
                                                 <div class="grid grid-cols-2 gap-3">
                                                     <div>
-                                                        <label class="block text-xs font-medium text-gray-600 mb-1">Funder DOI <span class="text-gray-400">({{ $isId ? 'opsional' : 'optional' }})</span></label>
+                                                        <label class="block text-xs font-medium text-gray-600 mb-1">Funder DOI <span class="text-gray-400">(optional)</span></label>
                                                         <input type="text" x-model="funder.funder_doi"
                                                             placeholder="10.13039/501100003093"
-                                                            class="block w-full text-sm rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
-                                                        <p class="text-xs text-gray-400 mt-0.5">{{ $isId ? 'Dari' : 'From' }} <a href="https://www.crossref.org/services/funder-registry/" target="_blank" class="underline">Crossref Funder Registry</a></p>
+                                                            class="block w-full text-sm rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-100">
+                                                        <p class="text-xs text-gray-400 mt-0.5">From <a href="https://www.crossref.org/services/funder-registry/" target="_blank" class="underline">Crossref Funder Registry</a></p>
                                                     </div>
                                                     <div>
-                                                        <label class="block text-xs font-medium text-gray-600 mb-1">{{ $isId ? 'Nomor Hibah' : 'Award Number' }} <span class="text-gray-400">({{ $isId ? 'opsional' : 'optional' }})</span></label>
+                                                        <label class="block text-xs font-medium text-gray-600 mb-1">Grant / Award Number <span class="text-gray-400">(optional)</span></label>
                                                         <input type="text" x-model="funder.award_number"
                                                             placeholder="e.g., 123/UN1/2024"
-                                                            class="block w-full text-sm rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                                                            class="block w-full text-sm rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-100">
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
                                     </template>
-
-                                    {{-- Hidden input untuk submit form --}}
-                                    <input type="hidden" name="funding_info" :value="JSON.stringify(funders)">
                                 </div>
 
-                                <div class="flex justify-end pt-4 border-t border-gray-100">
+                                <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+                                    <span x-show="savingStates.license === 'saved'" x-cloak class="text-xs text-emerald-600 font-medium">
+                                        Saved &#10003;
+                                    </span>
                                     <button type="submit"
                                         class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                        <i class="fa-solid fa-save mr-2"></i> {{ $isId ? 'Simpan' : 'Save' }}
+                                        <i class="fa-solid mr-2" :class="savingStates.license === 'saving' ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+                                        <span x-text="savingStates.license === 'saving' ? 'Saving...' : (savingStates.license === 'saved' ? 'Saved ✓' : 'Save')">Save</span>
                                     </button>
                                 </div>
                             </fieldset>
@@ -4967,64 +5986,10 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
 
                     {{-- ====== IDENTIFIERS (DOI) ====== --}}
                     <div x-show="pubTab === 'identifiers'"
-                        class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden"
-                        x-data="{
-                            isAssigning: false,
-                            isClearing: false,
-                            currentDoi: '{{ $publication->doi ?? '' }}',
-                            doiEnabled: {{ $journal->doi_enabled ? 'true' : 'false' }},
-                        
-                            async assignDoi() {
-                                if (!confirm('{{ $isId ? 'Apakah Anda yakin ingin memberikan DOI pada publikasi ini?' : 'Are you sure you want to assign a DOI to this publication?' }}')) return;
-                                this.isAssigning = true;
-                                try {
-                                    const res = await fetch('{{ route('journal.workflow.publication.doi.assign', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}', {
-                                        method: 'POST',
-                                        headers: {
-                                            'Content-Type': 'application/json',
-                                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                                        }
-                                    });
-                                    const data = await res.json();
-                                    if (data.success) {
-                                        this.currentDoi = data.doi;
-                                    } else {
-                                        alert(data.message || '{{ $isId ? 'Gagal memberikan DOI' : 'Failed to assign DOI' }}');
-                                    }
-                                } catch (e) {
-                                    console.error(e);
-                                    alert('{{ $isId ? 'Terjadi kesalahan saat memberikan DOI' : 'An error occurred while assigning DOI' }}');
-                                }
-                                this.isAssigning = false;
-                            },
-                        
-                            async clearDoi() {
-                                if (!confirm('{{ $isId ? 'Apakah Anda yakin ingin menghapus DOI? Tindakan ini tidak dapat dibatalkan jika DOI telah terdaftar.' : 'Are you sure you want to clear the DOI? This action cannot be undone if the DOI has been registered.' }}')) return;
-                                this.isClearing = true;
-                                try {
-                                    const res = await fetch('{{ route('journal.workflow.publication.doi.clear', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}', {
-                                        method: 'POST',
-                                        headers: {
-                                            'Content-Type': 'application/json',
-                                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                                        }
-                                    });
-                                    const data = await res.json();
-                                    if (data.success) {
-                                        this.currentDoi = '';
-                                    } else {
-                                        alert(data.message || '{{ $isId ? 'Gagal menghapus DOI' : 'Failed to clear DOI' }}');
-                                    }
-                                } catch (e) {
-                                    console.error(e);
-                                    alert('{{ $isId ? 'Terjadi kesalahan saat menghapus DOI' : 'An error occurred while clearing DOI' }}');
-                                }
-                                this.isClearing = false;
-                            }
-                        }">
+                        class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
                         <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
-                            <h3 class="text-base font-bold text-gray-900">{{ $isId ? 'Identifikator' : 'Identifiers' }}</h3>
-                            <p class="text-xs text-gray-500 mt-0.5">{{ $isId ? 'Digital Object Identifier (DOI) untuk publikasi ini.' : 'Digital Object Identifier (DOI) for this publication.' }}</p>
+                            <h3 class="text-base font-bold text-gray-900">Identifiers</h3>
+                            <p class="text-xs text-gray-500 mt-0.5">Digital Object Identifier (DOI) for this publication.</p>
                         </div>
                         <div class="p-6 space-y-5">
                             {{-- DOI Status Banner (if disabled) --}}
@@ -5033,11 +5998,11 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                                     <div class="flex">
                                         <i class="fa-solid fa-exclamation-triangle text-amber-500 mt-0.5 mr-3"></i>
                                         <div>
-                                            <p class="text-sm font-medium text-amber-800">{{ $isId ? 'Pemberian DOI Dinonaktifkan' : 'DOI Assignment Disabled' }}</p>
+                                            <p class="text-sm font-medium text-amber-800">DOI Assignment Disabled</p>
                                             <p class="text-xs text-amber-700 mt-1">
-                                                {{ $isId ? 'Pemberian DOI tidak diaktifkan untuk jurnal ini.' : 'DOI assignment is not enabled for this journal.' }}
+                                                DOI assignment is not enabled for this journal.
                                                 <a href="{{ route('journal.settings.doi.edit', $journal->slug) }}"
-                                                    class="underline hover:no-underline">{{ $isId ? 'Konfigurasi Pengaturan DOI' : 'Configure DOI Settings' }}</a>
+                                                    class="underline hover:no-underline">Configure DOI Settings</a>
                                             </p>
                                         </div>
                                     </div>
@@ -5048,55 +6013,59 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-2">DOI</label>
                                 <div class="flex items-center gap-3">
-                                    {{-- DOI Input (Disabled) --}}
-                                    <div
-                                        class="flex-1 flex items-center bg-gray-50 border border-gray-300 rounded-lg overflow-hidden">
-                                        <span
-                                            class="px-3 py-2.5 text-sm text-gray-500 bg-gray-100 border-r border-gray-300 whitespace-nowrap">https://doi.org/</span>
-                                        <input type="text" :value="currentDoi" disabled
-                                            :placeholder="currentDoi ? '' : '{{ $isId ? 'Tidak ada DOI yang diberikan' : 'No DOI assigned' }}'"
+                                    <div class="flex-1 flex items-center bg-gray-50 border border-gray-300 rounded-lg overflow-hidden">
+                                        <span class="px-3 py-2.5 text-sm text-gray-500 bg-gray-100 border-r border-gray-300 whitespace-nowrap">https://doi.org/</span>
+                                        <input type="text" :value="pubState.doi || ''" disabled
+                                            :placeholder="pubState.doi ? '' : 'No DOI assigned'"
                                             class="flex-1 px-3 py-2.5 text-sm text-gray-700 bg-gray-50 border-0 focus:ring-0 cursor-not-allowed">
                                     </div>
 
                                     {{-- Assign Button (shown when no DOI) --}}
-                                    <button type="button" x-show="!currentDoi" @click="assignDoi()"
-                                        :disabled="isAssigning || !doiEnabled || {{ $pubStatus == 3 ? 'true' : 'false' }}"
+                                    <button type="button" x-show="!pubState.doi" @click="assignDoi()"
+                                        :disabled="isAssigningDoi || !doiEnabled || pubState.status === 3"
                                         class="inline-flex items-center px-4 py-2.5 text-sm font-medium rounded-lg text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap">
-                                        <template x-if="isAssigning">
-                                            <i class="fa-solid fa-spinner fa-spin mr-2"></i>
-                                        </template>
-                                        <template x-if="!isAssigning">
-                                            <i class="fa-solid fa-check mr-2"></i>
-                                        </template>
-                                        <span x-text="isAssigning ? '{{ $isId ? 'Memberikan...' : 'Assigning...' }}' : '{{ $isId ? 'Berikan DOI' : 'Assign' }}'"></span>
+                                        <i class="fa-solid mr-2" :class="isAssigningDoi ? 'fa-spinner fa-spin' : 'fa-check'"></i>
+                                        <span x-text="isAssigningDoi ? 'Assigning...' : 'Assign'">Assign</span>
                                     </button>
 
                                     {{-- Clear Button (shown when DOI exists) --}}
-                                    <button type="button" x-show="currentDoi" @click="clearDoi()"
-                                        :disabled="isClearing || {{ $pubStatus == 3 ? 'true' : 'false' }}"
+                                    <button type="button" x-show="pubState.doi" @click="clearDoi()"
+                                        :disabled="isClearingDoi || pubState.status === 3"
                                         class="inline-flex items-center px-4 py-2.5 text-sm font-medium rounded-lg text-white bg-red-600 hover:bg-red-700 shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap">
-                                        <template x-if="isClearing">
-                                            <i class="fa-solid fa-spinner fa-spin mr-2"></i>
-                                        </template>
-                                        <template x-if="!isClearing">
-                                            <i class="fa-solid fa-times mr-2"></i>
-                                        </template>
-                                        <span x-text="isClearing ? '{{ $isId ? 'Menghapus...' : 'Clearing...' }}' : '{{ $isId ? 'Hapus DOI' : 'Clear' }}'"></span>
+                                        <i class="fa-solid mr-2" :class="isClearingDoi ? 'fa-spinner fa-spin' : 'fa-times'"></i>
+                                        <span x-text="isClearingDoi ? 'Clearing...' : 'Clear'">Clear</span>
                                     </button>
                                 </div>
 
-                                {{-- DOI Link (shown when DOI exists) --}}
-                                <template x-if="currentDoi">
+                                <template x-if="pubState.doi">
                                     <p class="mt-2 text-xs text-gray-500">
-                                        <a :href="'https://doi.org/' + currentDoi" target="_blank"
+                                        <a :href="'https://doi.org/' + pubState.doi" target="_blank"
                                             class="text-indigo-600 hover:underline">
-                                            <i class="fa-solid fa-external-link mr-1"></i> {{ $isId ? 'Lihat di doi.org' : 'View on doi.org' }}
+                                            <i class="fa-solid fa-external-link mr-1"></i> View on doi.org
                                         </a>
                                     </p>
                                 </template>
-                                <template x-if="!currentDoi">
-                                    <p class="mt-2 text-xs text-gray-500">{{ $isId ? 'Klik "Berikan DOI" untuk membuat DOI untuk publikasi ini.' : 'Click "Assign" to generate a DOI for this publication.' }}</p>
+                                <template x-if="!pubState.doi">
+                                    <p class="mt-2 text-xs text-gray-500">Click "Assign" to generate a DOI for this publication.</p>
                                 </template>
+                            </div>
+
+                            {{-- Custom DOI Suffix (Manual Suffix Mode) --}}
+                            <div x-show="!pubState.doi" class="pt-4 border-t border-gray-100">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Custom DOI Suffix <span class="text-gray-400 font-normal">(Optional)</span></label>
+                                <form @submit.prevent="saveDoiSuffix()" class="flex items-center gap-3">
+                                    <input type="text" name="doi_suffix" x-model="doiSuffixInput"
+                                        :disabled="pubState.status === 3 || isSavingDoiSuffix"
+                                        placeholder="e.g., j.2026.01.001"
+                                        class="flex-1 rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm disabled:bg-gray-50">
+                                    <button type="submit"
+                                        :disabled="pubState.status === 3 || isSavingDoiSuffix"
+                                        class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap">
+                                        <i class="fa-solid mr-2" :class="isSavingDoiSuffix ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+                                        <span x-text="isSavingDoiSuffix ? 'Saving...' : 'Save Suffix'">Save Suffix</span>
+                                    </button>
+                                </form>
+                                <p class="mt-1 text-xs text-gray-500">Allowed characters: letters, numbers, dots (.), underscores (_), and hyphens (-).</p>
                             </div>
 
                             {{-- Help Box --}}
@@ -5104,8 +6073,10 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                                 <div class="flex">
                                     <i class="fa-solid fa-info-circle text-blue-500 mt-0.5 mr-3"></i>
                                     <div class="text-xs text-blue-700">
-                                        <p class="font-medium mb-1">{{ $isId ? 'Tentang DOI' : 'About DOIs' }}</p>
-                                        <p>{{ $isId ? 'DOI (Digital Object Identifier) adalah identifikator persisten yang digunakan secara unik untuk mengidentifikasi artikel ilmiah. Setelah diberikan, DOI tidak boleh diubah karena mungkin telah didaftarkan ke layanan eksternal seperti Crossref.' : 'A DOI (Digital Object Identifier) is a persistent identifier used to uniquely identify scholarly articles. Once assigned, the DOI should not be changed as it may have been registered with external services like Crossref.' }}</p>
+                                        <p class="font-medium mb-1">About DOIs</p>
+                                        <p>A DOI (Digital Object Identifier) is a persistent identifier used to uniquely
+                                            identify scholarly articles. Once assigned, the DOI should not be changed as
+                                            it may have been registered with external services like Crossref.</p>
                                     </div>
                                 </div>
                             </div>
@@ -5117,13 +6088,13 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
 
             {{-- ====== ADD/EDIT CONTRIBUTOR MODAL ====== --}}
             <div x-show="contributorModalOpen" x-cloak class="fixed z-50 inset-0 overflow-y-auto" role="dialog"
-                aria-modal="true">
+                aria-modal="true" @keydown.escape.window="if (contributorModalOpen) closeContributorModal()">
                 <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
                     <div x-show="contributorModalOpen" x-transition:enter="ease-out duration-300"
                         x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
                         x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100"
-                        x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity"
-                        @click="contributorModalOpen = false"></div>
+                        x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-500/75 transition-opacity"
+                        @click="closeContributorModal()"></div>
 
                     <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
 
@@ -5133,128 +6104,116 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                         x-transition:leave="ease-in duration-200"
                         x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                         x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                        class="relative z-50 inline-block align-bottom bg-white rounded-xl px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
-                        <div class="sm:flex sm:items-start mb-5">
-                            <div
-                                class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-indigo-100 sm:mx-0 sm:h-10 sm:w-10">
-                                <i class="fa-solid fa-user-plus text-indigo-600"></i>
+                        class="relative z-50 inline-block align-bottom bg-white rounded-xl px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
+
+                        <div class="sm:flex sm:items-start justify-between mb-5">
+                            <div class="sm:flex sm:items-start">
+                                <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-indigo-100 sm:mx-0 sm:h-10 sm:w-10">
+                                    <i class="fa-solid fa-user-plus text-indigo-600"></i>
+                                </div>
+                                <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left">
+                                    <h3 class="text-lg leading-6 font-semibold text-gray-900"
+                                        x-text="editingContributor ? 'Edit Contributor' : 'Add Contributor'"></h3>
+                                    <p class="mt-1 text-sm text-gray-500">Enter the contributor's information.</p>
+                                </div>
                             </div>
-                            <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left flex-1">
-                                <h3 class="text-lg leading-6 font-semibold text-gray-900"
-                                    x-text="editingContributor ? '{{ $isId ? 'Edit Kontributor' : 'Edit Contributor' }}' : '{{ $isId ? 'Tambah Kontributor' : 'Add Contributor' }}'"></h3>
-                                <p class="mt-1 text-sm text-gray-500">{{ $isId ? 'Masukkan informasi kontributor.' : "Enter the contributor's information." }}</p>
-                            </div>
+                            <button type="button" @click="closeContributorModal()"
+                                class="text-gray-400 hover:text-gray-600 p-1 rounded-lg">
+                                <i class="fa-solid fa-xmark text-lg"></i>
+                            </button>
                         </div>
 
-                        <form
-                            :action="editingContributor
-                                ?
-                                '{{ url('/' . $journal->slug . '/workflow') }}/' + '{{ $submission->slug }}' +
-                                '/publication/contributor/' + editingContributor.id :
-                                '{{ route('journal.workflow.publication.contributor.store', ['journal' => $journal->slug, 'submission' => $submission->slug]) }}'"
-                            method="POST" class="space-y-4">
-                            @csrf
-                            <template x-if="editingContributor">
-                                <input type="hidden" name="_method" value="PUT">
-                            </template>
-
+                        <form @submit.prevent="saveContributor()" class="space-y-4">
                             <div class="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Nama Depan' : 'First Name' }} <span
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">First Name <span
                                             class="text-red-500">*</span></label>
-                                    <input type="text" name="given_name" required
-                                        :value="editingContributor?.given_name || editingContributor?.first_name || ''"
+                                    <input type="text" x-model="contributorForm.given_name" required
                                         class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
                                 </div>
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Nama Belakang' : 'Last Name' }} <span
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Last Name <span
                                             class="text-red-500">*</span></label>
-                                    <input type="text" name="family_name" required
-                                        :value="editingContributor?.family_name || editingContributor?.last_name || ''"
+                                    <input type="text" x-model="contributorForm.family_name" required
                                         class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
                                 </div>
                             </div>
 
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Email' : 'Email' }} <span
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Email <span
                                         class="text-red-500">*</span></label>
-                                <input type="email" name="email" required
-                                    :value="editingContributor?.email || ''"
-                                    class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 @error('email') border-red-500 ring-1 ring-red-500 @enderror">
-                                @error('email')
-                                    <p class="mt-1 text-sm text-red-600"><i class="fa-solid fa-circle-exclamation mr-1"></i>{{ $message }}</p>
-                                @enderror
+                                <input type="email" x-model="contributorForm.email" required
+                                    class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
                             </div>
 
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Afiliasi' : 'Affiliation' }}</label>
-                                <input type="text" name="affiliation"
-                                    :value="editingContributor?.affiliation || ''"
-                                    placeholder="{{ $isId ? 'misalnya, Universitas Harvard' : 'e.g., Harvard University' }}"
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Affiliation</label>
+                                <input type="text" x-model="contributorForm.affiliation"
+                                    placeholder="e.g., Harvard University"
                                     class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
                             </div>
 
                             <div class="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Negara' : 'Country' }}</label>
-                                    <select name="country"
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Country</label>
+                                    <select x-model="contributorForm.country"
                                         class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 bg-white">
-                                        <option value="">{{ $isId ? 'Pilih Negara...' : 'Select Country...' }}</option>
+                                        <option value="">Select Country...</option>
                                         @foreach (config('countries', []) as $code => $name)
-                                            <option value="{{ $code }}" :selected="editingContributor?.country === '{{ addslashes($code) }}' || editingContributor?.country === '{{ addslashes($name) }}'">{{ $name }}</option>
+                                            <option value="{{ $code }}">{{ $name }}</option>
                                         @endforeach
+                                        <template x-if="contributorForm.country && !@js(array_keys(config('countries', []))).includes(contributorForm.country)">
+                                            <option :value="contributorForm.country" x-text="contributorForm.country"></option>
+                                        </template>
                                     </select>
                                 </div>
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700 mb-1">ORCID iD</label>
-                                    <input type="text" name="orcid" :value="editingContributor?.orcid || ''"
+                                    <input type="text" x-model="contributorForm.orcid"
                                         placeholder="0000-0000-0000-0000"
                                         class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
                                 </div>
                             </div>
 
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">{{ $isId ? 'Peran Kontributor' : 'Contributor Role' }}</label>
-                                <select name="user_group_id"
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Contributor Role</label>
+                                <select x-model="contributorForm.user_group_id"
                                     class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 bg-white">
-                                    <option value="author" :selected="(editingContributor?.user_group_id || 'author') === 'author'">Author</option>
-                                    <option value="translator" :selected="editingContributor?.user_group_id === 'translator'">Translator</option>
+                                    <option value="author">Author</option>
+                                    <option value="translator">Translator</option>
                                 </select>
                             </div>
 
                             <div class="space-y-3 pt-2">
                                 <div class="flex items-start">
                                     <div class="flex items-center h-5">
-                                        <input type="checkbox" name="is_corresponding" value="1"
-                                            :checked="editingContributor?.is_corresponding"
+                                        <input type="checkbox" x-model="contributorForm.is_corresponding" id="contrib-corresponding"
                                             class="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded">
                                     </div>
                                     <div class="ml-3 text-sm">
-                                        <label class="font-medium text-gray-700">{{ $isId ? 'Kontak utama untuk korespondensi editorial' : 'Principal contact for editorial correspondence' }}</label>
+                                        <label for="contrib-corresponding" class="font-medium text-gray-700">Principal contact for editorial correspondence</label>
                                     </div>
                                 </div>
                                 <div class="flex items-start">
                                     <div class="flex items-center h-5">
-                                        <input type="checkbox" name="include_in_browse" value="1"
-                                            :checked="editingContributor?.include_in_browse ?? true"
+                                        <input type="checkbox" x-model="contributorForm.include_in_browse" id="contrib-browse"
                                             class="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded">
                                     </div>
                                     <div class="ml-3 text-sm">
-                                        <label class="font-medium text-gray-700">{{ $isId ? 'Sertakan kontributor ini dalam daftar telusur' : 'Include this contributor in browse lists' }}</label>
+                                        <label for="contrib-browse" class="font-medium text-gray-700">Include this contributor in browse lists</label>
                                     </div>
                                 </div>
                             </div>
 
                             <div class="mt-5 sm:grid sm:grid-cols-2 sm:gap-3 sm:grid-flow-row-dense">
-                                <button type="submit"
-                                    class="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2.5 bg-indigo-600 text-base font-medium text-white hover:bg-indigo-700 focus:outline-none sm:col-start-2 sm:text-sm">
-                                    <i class="fa-solid fa-save mr-2"></i> <span
-                                        x-text="editingContributor ? '{{ $isId ? 'Perbarui' : 'Update' }}' : '{{ $isId ? 'Tambah' : 'Add' }}'"></span>
+                                <button type="submit" :disabled="isSavingContributor"
+                                    class="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2.5 bg-indigo-600 text-base font-medium text-white hover:bg-indigo-700 focus:outline-none disabled:opacity-50 sm:col-start-2 sm:text-sm">
+                                    <i class="fa-solid mr-2" :class="isSavingContributor ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+                                    <span x-text="isSavingContributor ? 'Saving...' : (editingContributor ? 'Update' : 'Add')"></span>
                                 </button>
-                                <button type="button"
-                                    @click="contributorModalOpen = false; editingContributor = null"
+                                <button type="button" @click="closeContributorModal()"
                                     class="mt-3 w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2.5 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:col-start-1 sm:text-sm">
-                                    {{ $isId ? 'Batal' : 'Cancel' }}
+                                    Cancel
                                 </button>
                             </div>
                         </form>
@@ -5264,12 +6223,12 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
 
             {{-- ====== REORDER CONTRIBUTORS MODAL ====== --}}
             <div x-show="reorderModalOpen" x-cloak class="fixed z-50 inset-0 overflow-y-auto" role="dialog"
-                aria-modal="true">
+                aria-modal="true" @keydown.escape.window="if (reorderModalOpen) reorderModalOpen = false">
                 <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
                     <div x-show="reorderModalOpen" x-transition:enter="ease-out duration-300"
                         x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
                         x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100"
-                        x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity"
+                        x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-500/75 transition-opacity"
                         @click="reorderModalOpen = false"></div>
 
                     <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
@@ -5280,27 +6239,29 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                         x-transition:leave="ease-in duration-200"
                         x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                         x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                        class="relative z-50 inline-block align-bottom bg-white rounded-xl px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
+                        class="relative z-50 inline-block align-bottom bg-white rounded-xl px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full sm:p-6">
 
-                        <div class="sm:flex sm:items-start mb-5">
-                            <div
-                                class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-indigo-100 sm:mx-0 sm:h-10 sm:w-10">
-                                <i class="fa-solid fa-arrow-down-short-wide text-indigo-600"></i>
+                        <div class="sm:flex sm:items-start justify-between mb-5">
+                            <div class="sm:flex sm:items-start">
+                                <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-indigo-100 sm:mx-0 sm:h-10 sm:w-10">
+                                    <i class="fa-solid fa-arrow-down-short-wide text-indigo-600"></i>
+                                </div>
+                                <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left">
+                                    <h3 class="text-lg leading-6 font-semibold text-gray-900">Order Contributors</h3>
+                                    <p class="mt-1 text-sm text-gray-500">Use arrows to change the order.</p>
+                                </div>
                             </div>
-                            <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left flex-1">
-                                <h3 class="text-lg leading-6 font-semibold text-gray-900">{{ $isId ? 'Urutkan Kontributor' : 'Order Contributors' }}</h3>
-                                <p class="mt-1 text-sm text-gray-500">{{ $isId ? 'Gunakan tanda panah untuk mengubah urutan.' : 'Drag and drop or use arrows to change the order.' }}</p>
-                            </div>
+                            <button type="button" @click="reorderModalOpen = false"
+                                class="text-gray-400 hover:text-gray-600 p-1 rounded-lg">
+                                <i class="fa-solid fa-xmark text-lg"></i>
+                            </button>
                         </div>
 
-                        <div
-                            class="mt-2 text-sm text-gray-500 bg-gray-50 border border-gray-200 rounded-lg p-1 max-h-[300px] overflow-y-auto">
+                        <div class="mt-2 text-sm text-gray-500 bg-gray-50 border border-gray-200 rounded-lg p-1 max-h-[300px] overflow-y-auto">
                             <ul class="space-y-1">
                                 <template x-for="(author, index) in reorderList" :key="author.id">
-                                    <li
-                                        class="flex items-center justify-between p-2 bg-white border border-gray-200 rounded shadow-sm">
-                                        <span class="font-medium text-gray-900 truncate flex-1 mr-2"
-                                            x-text="author.name"></span>
+                                    <li class="flex items-center justify-between p-2 bg-white border border-gray-200 rounded shadow-sm">
+                                        <span class="font-medium text-gray-900 truncate flex-1 mr-2" x-text="author.name"></span>
                                         <div class="flex items-center space-x-1">
                                             <button type="button" @click="moveUp(index)" :disabled="index === 0"
                                                 class="p-1 text-gray-400 hover:text-indigo-600 disabled:opacity-30 disabled:hover:text-gray-400">
@@ -5321,18 +6282,284 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                             <button type="button" @click="saveOrder()" :disabled="isSavingOrder"
                                 class="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2.5 bg-indigo-600 text-base font-medium text-white hover:bg-indigo-700 focus:outline-none disabled:opacity-75 sm:col-start-2 sm:text-sm">
                                 <i class="fa-solid fa-spinner fa-spin mr-2" x-show="isSavingOrder"></i>
-                                <span x-text="isSavingOrder ? '{{ $isId ? 'Menyimpan...' : 'Saving...' }}' : '{{ $isId ? 'Selesai' : 'Done' }}'"></span>
+                                <span x-text="isSavingOrder ? 'Saving...' : 'Done'"></span>
                             </button>
                             <button type="button" @click="reorderModalOpen = false"
                                 class="mt-3 w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2.5 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:col-start-1 sm:text-sm">
-                                {{ $isId ? 'Batal' : 'Cancel' }}
+                                Cancel
                             </button>
                         </div>
                     </div>
                 </div>
             </div>
 
+            {{-- ====== MODAL 1: ASSIGN TO ISSUE (OJS 3.x Step 1) ====== --}}
+            <div x-show="assignIssueModalOpen" x-cloak class="fixed z-[60] inset-0 overflow-y-auto" role="dialog"
+                aria-modal="true" @keydown.escape.window="if (assignIssueModalOpen) assignIssueModalOpen = false">
+                <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+                    <div x-show="assignIssueModalOpen" x-transition:enter="ease-out duration-200"
+                        x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+                        x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100"
+                        x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-900/60 transition-opacity"
+                        @click="assignIssueModalOpen = false"></div>
+
+                    <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
+
+                    <div x-show="assignIssueModalOpen" x-transition:enter="ease-out duration-200"
+                        x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                        x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+                        x-transition:leave="ease-in duration-150"
+                        x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+                        x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                        class="relative z-50 inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+
+                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                            <h3 class="text-base font-semibold text-gray-900">Assign to Issue</h3>
+                            <button type="button" @click="assignIssueModalOpen = false"
+                                class="text-gray-400 hover:text-gray-600 p-1 rounded-lg">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+
+                        <form @submit.prevent="saveAssignIssueStep1()" class="p-6 space-y-4">
+                            <p class="text-sm text-gray-600">Select an issue to schedule for publication.</p>
+
+                            <template x-if="issues.length === 0">
+                                <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800">
+                                    No issues found for this journal. Please create an issue first.
+                                </div>
+                            </template>
+
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Issue <span class="text-red-500">*</span></label>
+                                <select x-model="assignIssueModalSelection" required
+                                    class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                                    <option value="">-- Select Issue --</option>
+                                    <optgroup label="Future Issues" x-show="futureIssues.length > 0">
+                                        <template x-for="issue in futureIssues" :key="issue.id">
+                                            <option :value="issue.id" :selected="issue.id === assignIssueModalSelection" x-text="issue.label"></option>
+                                        </template>
+                                    </optgroup>
+                                    <optgroup label="Back Issues" x-show="backIssues.length > 0">
+                                        <template x-for="issue in backIssues" :key="issue.id">
+                                            <option :value="issue.id" :selected="issue.id === assignIssueModalSelection" x-text="issue.label"></option>
+                                        </template>
+                                    </optgroup>
+                                </select>
+                            </div>
+
+                            <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+                                <button type="button" @click="assignIssueModalOpen = false"
+                                    class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                                    Cancel
+                                </button>
+                                <button type="submit" :disabled="isAssigningIssueStep1 || !assignIssueModalSelection"
+                                    class="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                    <i class="fa-solid mr-2" :class="isAssigningIssueStep1 ? 'fa-spinner fa-spin' : 'fa-check'"></i>
+                                    <span x-text="isAssigningIssueStep1 ? 'Saving...' : 'Save'">Save</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ====== MODAL 2: PUBLISH / SCHEDULE CONFIRMATION (OJS 3.x Step 2) ====== --}}
+            <div x-show="publishModalOpen" x-cloak class="fixed z-[60] inset-0 overflow-y-auto" role="dialog"
+                aria-modal="true" @keydown.escape.window="if (publishModalOpen) publishModalOpen = false">
+                <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+                    <div x-show="publishModalOpen" x-transition:enter="ease-out duration-200"
+                        x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+                        x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100"
+                        x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-900/60 transition-opacity"
+                        @click="publishModalOpen = false"></div>
+
+                    <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
+
+                    <div x-show="publishModalOpen" x-transition:enter="ease-out duration-200"
+                        x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                        x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+                        x-transition:leave="ease-in duration-150"
+                        x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+                        x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                        class="relative z-50 inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+
+                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                            <h3 class="text-base font-semibold text-gray-900"
+                                x-text="isImmediatePublishTarget ? 'Publish' : 'Schedule For Publication'">Publish</h3>
+                            <button type="button" @click="publishModalOpen = false"
+                                class="text-gray-400 hover:text-gray-600 p-1 rounded-lg">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+
+                        <div class="p-6 space-y-4">
+                            {{-- Unmet OJS 3.x Prerequisites --}}
+                            <template x-if="publishRequirementErrors.length > 0">
+                                <div class="bg-red-50 border border-red-200 rounded-lg p-4">
+                                    <p class="text-sm font-semibold text-red-800 mb-2">
+                                        <i class="fa-solid fa-circle-exclamation mr-1.5"></i>
+                                        This publication cannot be published yet:
+                                    </p>
+                                    <ul class="list-disc list-inside text-xs text-red-700 space-y-1">
+                                        <template x-for="(err, idx) in publishRequirementErrors" :key="idx">
+                                            <li x-text="err"></li>
+                                        </template>
+                                    </ul>
+                                </div>
+                            </template>
+
+                            {{-- Prerequisites Met --}}
+                            <template x-if="publishRequirementErrors.length === 0">
+                                <div class="space-y-3">
+                                    <div class="rounded-lg p-4 border"
+                                        :class="isImmediatePublishTarget ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-blue-50 border-blue-200 text-blue-900'">
+                                        <p class="text-sm"
+                                            x-text="isImmediatePublishTarget
+                                                ? ('All publication requirements have been met. This will be published immediately in ' + (pubState.issue_identifier || 'the selected issue') + '. Are you sure you want to publish this?')
+                                                : ('All publication requirements have been met. This will be published when ' + (pubState.issue_identifier || 'the selected issue') + ' is published. Are you sure you want to schedule this for publication?')">
+                                        </p>
+                                    </div>
+                                    <div class="text-xs text-gray-600 bg-gray-50 rounded-lg p-3 border border-gray-200 flex items-center justify-between">
+                                        <span><strong>Issue:</strong> <span x-text="pubState.issue_identifier || '-'"></span></span>
+                                        <span><strong>Version:</strong> <span x-text="'v' + pubState.version"></span></span>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+                                <button type="button" @click="publishModalOpen = false"
+                                    class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                                    Cancel
+                                </button>
+                                <template x-if="publishRequirementErrors.length === 0">
+                                    <button type="button" @click="confirmPublish()" :disabled="isPublishingLifecycle"
+                                        :class="isImmediatePublishTarget ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'"
+                                        class="inline-flex items-center px-4 py-2 text-sm font-medium text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                        <i class="fa-solid mr-2" :class="isPublishingLifecycle ? 'fa-spinner fa-spin' : (isImmediatePublishTarget ? 'fa-rocket' : 'fa-calendar-check')"></i>
+                                        <span x-text="isPublishingLifecycle ? 'Processing...' : (isImmediatePublishTarget ? 'Publish' : 'Schedule For Publication')"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ====== MODAL: UNSCHEDULE CONFIRMATION ====== --}}
+            <div x-show="unscheduleModalOpen" x-cloak class="fixed z-[60] inset-0 overflow-y-auto" role="dialog"
+                aria-modal="true" @keydown.escape.window="if (unscheduleModalOpen) unscheduleModalOpen = false">
+                <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+                    <div x-show="unscheduleModalOpen" x-transition:enter="ease-out duration-200"
+                        x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+                        x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100"
+                        x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-900/60 transition-opacity"
+                        @click="unscheduleModalOpen = false"></div>
+
+                    <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
+
+                    <div x-show="unscheduleModalOpen" class="relative z-50 inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full">
+                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                            <h3 class="text-base font-semibold text-gray-900">Unschedule</h3>
+                            <button type="button" @click="unscheduleModalOpen = false" class="text-gray-400 hover:text-gray-600 p-1 rounded-lg">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div class="p-6 space-y-4">
+                            <p class="text-sm text-gray-600">Are you sure you no longer want this to be scheduled for publication?</p>
+                            <div class="flex items-center justify-end gap-3 pt-2">
+                                <button type="button" @click="unscheduleModalOpen = false"
+                                    class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                                    Cancel
+                                </button>
+                                <button type="button" @click="confirmUnschedule()" :disabled="isPublishingLifecycle"
+                                    class="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700 shadow-sm disabled:opacity-50">
+                                    <i class="fa-solid mr-2" :class="isPublishingLifecycle ? 'fa-spinner fa-spin' : 'fa-calendar-xmark'"></i>
+                                    <span x-text="isPublishingLifecycle ? 'Unscheduling...' : 'Unschedule'">Unschedule</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ====== MODAL: UNPUBLISH CONFIRMATION ====== --}}
+            <div x-show="unpublishModalOpen" x-cloak class="fixed z-[60] inset-0 overflow-y-auto" role="dialog"
+                aria-modal="true" @keydown.escape.window="if (unpublishModalOpen) unpublishModalOpen = false">
+                <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+                    <div x-show="unpublishModalOpen" x-transition:enter="ease-out duration-200"
+                        x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+                        x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100"
+                        x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-900/60 transition-opacity"
+                        @click="unpublishModalOpen = false"></div>
+
+                    <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
+
+                    <div x-show="unpublishModalOpen" class="relative z-50 inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full">
+                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                            <h3 class="text-base font-semibold text-gray-900">Unpublish</h3>
+                            <button type="button" @click="unpublishModalOpen = false" class="text-gray-400 hover:text-gray-600 p-1 rounded-lg">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div class="p-6 space-y-4">
+                            <p class="text-sm text-gray-600">Are you sure you want to unpublish this version? It will no longer be publicly visible and can be edited again.</p>
+                            <div class="flex items-center justify-end gap-3 pt-2">
+                                <button type="button" @click="unpublishModalOpen = false"
+                                    class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                                    Cancel
+                                </button>
+                                <button type="button" @click="confirmUnpublish()" :disabled="isPublishingLifecycle"
+                                    class="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 shadow-sm disabled:opacity-50">
+                                    <i class="fa-solid mr-2" :class="isPublishingLifecycle ? 'fa-spinner fa-spin' : 'fa-eye-slash'"></i>
+                                    <span x-text="isPublishingLifecycle ? 'Unpublishing...' : 'Unpublish'">Unpublish</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ====== MODAL: CREATE NEW VERSION CONFIRMATION ====== --}}
+            <div x-show="createVersionModalOpen" x-cloak class="fixed z-[60] inset-0 overflow-y-auto" role="dialog"
+                aria-modal="true" @keydown.escape.window="if (createVersionModalOpen) createVersionModalOpen = false">
+                <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+                    <div x-show="createVersionModalOpen" x-transition:enter="ease-out duration-200"
+                        x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+                        x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100"
+                        x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-900/60 transition-opacity"
+                        @click="createVersionModalOpen = false"></div>
+
+                    <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
+
+                    <div x-show="createVersionModalOpen" class="relative z-50 inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full">
+                        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                            <h3 class="text-base font-semibold text-gray-900">Create New Version</h3>
+                            <button type="button" @click="createVersionModalOpen = false" class="text-gray-400 hover:text-gray-600 p-1 rounded-lg">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div class="p-6 space-y-4">
+                            <p class="text-sm text-gray-600">Are you sure you want to create a new version of this publication? The published version will remain intact while you edit the new draft version.</p>
+                            <div class="flex items-center justify-end gap-3 pt-2">
+                                <button type="button" @click="createVersionModalOpen = false"
+                                    class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                                    Cancel
+                                </button>
+                                <button type="button" @click="confirmCreateVersion()" :disabled="isPublishingLifecycle"
+                                    class="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 shadow-sm disabled:opacity-50">
+                                    <i class="fa-solid mr-2" :class="isPublishingLifecycle ? 'fa-spinner fa-spin' : 'fa-code-branch'"></i>
+                                    <span x-text="isPublishingLifecycle ? 'Creating...' : 'Create New Version'">Create New Version</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
         </div>
+        @endif
+
 
             {{-- NEW DISCUSSION MODAL --}}
         <div x-show="discussionModalOpen" style="display: none;" class="fixed inset-0 z-50 overflow-y-auto"
@@ -7908,6 +9135,7 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
         });
     </script>
     <script>
+        window.__initialPublicationStatus = {{ (int) ($pubStatus ?? 1) }};
         document.addEventListener('DOMContentLoaded', function() {
             const abstractTextarea = document.querySelector('#publicationAbstract');
             if (abstractTextarea) {
@@ -7924,6 +9152,32 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
                             ]
                         }
                     })
+                    .then(editor => {
+                        window.publicationAbstractEditor = editor;
+                        if (window.__initialPublicationStatus === 3) {
+                            editor.enableReadOnlyMode('published-lock');
+                        }
+                        editor.model.document.on('change:data', () => {
+                            const html = editor.getData();
+                            abstractTextarea.value = html;
+                            window.dispatchEvent(new CustomEvent('publication-abstract-changed', {
+                                detail: { abstract: html }
+                            }));
+                        });
+                        window.addEventListener('publication-state-updated', (e) => {
+                            const pub = e.detail?.publication;
+                            if (!pub) return;
+                            if (Number(pub.status) === 3) {
+                                editor.enableReadOnlyMode('published-lock');
+                            } else {
+                                editor.disableReadOnlyMode('published-lock');
+                            }
+                            if (e.detail?.syncEditors) {
+                                editor.setData(pub.abstract ?? '');
+                                abstractTextarea.value = pub.abstract ?? '';
+                            }
+                        });
+                    })
                     .catch(error => {
                         console.error('CKEditor initialization failed:', error);
                     });
@@ -7934,101 +9188,135 @@ $selectedRound = $allRounds->firstWhere('round', $selectedRoundNumber) ?? $curre
 
     {{-- Keyword Input (Tagify) for Publication Metadata --}}
     <script>
-        function keywordInputCustom(initialKeywords = []) {
+        function keywordInputShow(initialKeywords = [], initialReadOnly = false) {
+            const searchUrl = {!! json_encode(route('journal.workflow.publication.keywords.search', ['journal' => $journal->slug, 'submission' => $submission])) !!};
             return {
-                tags: Array.isArray(initialKeywords) ? [...initialKeywords] : [],
-                newTag: '',
-                suggestions: [],
-                showSuggestions: false,
-                highlightedIndex: -1,
-                controller: null,
+                tagify: null,
+                isReadOnly: Boolean(initialReadOnly),
 
-                addTag() {
-                    let text = this.newTag;
-                    if (!text) return;
+                init() {
+                    window.__publicationKeywords = Array.isArray(initialKeywords) ? initialKeywords : [];
 
-                    let items = text.split(/[,;\n]+/).map(item => item.trim()).filter(item => item.length > 0);
-                    items.forEach(item => {
-                        if (!this.tags.includes(item)) {
-                            this.tags.push(item);
-                        }
-                    });
-
-                    this.newTag = '';
-                    this.suggestions = [];
-                    this.showSuggestions = false;
-                    this.highlightedIndex = -1;
-                },
-
-                handlePaste(e) {
-                    const pastedText = (e.clipboardData || window.clipboardData)?.getData('text');
-                    if (pastedText && (pastedText.includes(',') || pastedText.includes(';') || pastedText.includes('\n'))) {
-                        e.preventDefault();
-                        this.newTag = (this.newTag ? this.newTag + ' ' : '') + pastedText;
-                        this.addTag();
+                    if (!document.querySelector('link[href*="tagify"]')) {
+                        const link = document.createElement('link');
+                        link.rel = 'stylesheet';
+                        link.href = 'https://cdn.jsdelivr.net/npm/@yaireo/tagify/dist/tagify.css';
+                        document.head.appendChild(link);
                     }
-                },
 
-                removeTag(index) {
-                    this.tags.splice(index, 1);
-                },
-
-                handleEnter() {
-                    if (this.showSuggestions && this.highlightedIndex >= 0 && this.highlightedIndex < this.suggestions.length) {
-                        this.selectSuggestion(this.suggestions[this.highlightedIndex]);
+                    if (!window.Tagify) {
+                        const script = document.createElement('script');
+                        script.src = 'https://cdn.jsdelivr.net/npm/@yaireo/tagify';
+                        script.onload = () => this.initializeTagify(initialKeywords);
+                        document.head.appendChild(script);
                     } else {
-                        this.addTag();
-                    }
-                },
-
-                fetchSuggestions() {
-                    const value = this.newTag.trim();
-                    if (value.length < 2) {
-                        this.suggestions = [];
-                        this.showSuggestions = false;
-                        this.highlightedIndex = -1;
-                        return;
+                        this.initializeTagify(initialKeywords);
                     }
 
-                    if (this.controller) {
-                        this.controller.abort();
-                    }
-                    this.controller = new AbortController();
-
-                    fetch(`/api/keywords?query=${encodeURIComponent(value)}`, {
-                        signal: this.controller.signal
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        this.suggestions = data.map(k => k.content).filter(content => !this.tags.includes(content));
-                        this.showSuggestions = this.suggestions.length > 0;
-                        this.highlightedIndex = -1;
-                    })
-                    .catch(err => {
-                        if (err.name !== 'AbortError') {
-                            console.error('Keyword fetch error:', err);
+                    window.addEventListener('publication-state-updated', (e) => {
+                        const pub = e.detail?.publication;
+                        if (!pub) return;
+                        this.isReadOnly = Number(pub.status) === 3;
+                        if (this.tagify) {
+                            if (e.detail?.syncEditors) {
+                                const kws = Array.isArray(pub.keywords) ? pub.keywords : [];
+                                this.tagify.setReadonly(false);
+                                this.tagify.removeAllTags();
+                                if (kws.length > 0) {
+                                    this.tagify.addTags(kws);
+                                }
+                                window.__publicationKeywords = kws;
+                            }
+                            this.tagify.setReadonly(this.isReadOnly);
                         }
                     });
                 },
 
-                selectSuggestion(suggestion) {
-                    if (!this.tags.includes(suggestion)) {
-                        this.tags.push(suggestion);
+                initializeTagify(initialKeywords) {
+                    const input = this.$refs.keywordInput;
+                    if (!input) return;
+
+                    this.tagify = new Tagify(input, {
+                        delimiters: ",|Enter",
+                        maxTags: 20,
+                        dropdown: {
+                            enabled: 1,
+                            maxItems: 10,
+                            classname: "tagify__dropdown",
+                            closeOnSelect: true
+                        },
+                        whitelist: [],
+                        enforceWhitelist: false,
+                        editTags: {
+                            clicks: 1,
+                            keepInvalid: false
+                        }
+                    });
+
+                    if (initialKeywords && initialKeywords.length > 0) {
+                        this.tagify.addTags(initialKeywords);
                     }
-                    this.newTag = '';
-                    this.suggestions = [];
-                    this.showSuggestions = false;
-                    this.highlightedIndex = -1;
+
+                    if (this.isReadOnly) {
+                        this.tagify.setReadonly(true);
+                    }
+
+                    let controller;
+                    this.tagify.on('input', (e) => {
+                        if (this.isReadOnly) return;
+                        const value = e.detail.value;
+                        this.tagify.settings.whitelist.length = 0;
+
+                        if (value.length < 2) return;
+
+                        controller && controller.abort();
+                        controller = new AbortController();
+
+                        fetch(`${searchUrl}?query=${encodeURIComponent(value)}`, {
+                                headers: { 'Accept': 'application/json' },
+                                signal: controller.signal
+                            })
+                            .then(response => response.json())
+                            .then(data => {
+                                if (Array.isArray(data)) {
+                                    this.tagify.settings.whitelist = data.map(k => k.content);
+                                    this.tagify.dropdown.show(value);
+                                }
+                            })
+                            .catch(err => {
+                                if (err.name !== 'AbortError') {
+                                    console.error('Keyword fetch error:', err);
+                                }
+                            });
+                    });
+
+                    this.tagify.on('add remove', () => {
+                        this.updateHiddenInputs();
+                    });
+
+                    this.updateHiddenInputs();
                 },
 
-                highlightDown() {
-                    if (this.suggestions.length === 0) return;
-                    this.highlightedIndex = (this.highlightedIndex + 1) % this.suggestions.length;
-                },
+                updateHiddenInputs() {
+                    const tags = this.tagify ? this.tagify.value : [];
+                    const values = tags.map(tag => tag.value);
+                    window.__publicationKeywords = values;
+                    window.dispatchEvent(new CustomEvent('publication-keywords-changed', {
+                        detail: { keywords: values }
+                    }));
 
-                highlightUp() {
-                    if (this.suggestions.length === 0) return;
-                    this.highlightedIndex = (this.highlightedIndex - 1 + this.suggestions.length) % this.suggestions.length;
+                    const form = this.$refs.keywordInput?.closest('form');
+                    if (!form) return;
+
+                    form.querySelectorAll('input[name^="keywords["]').forEach(input => input.remove());
+
+                    tags.forEach((tag, index) => {
+                        const input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = `keywords[${index}]`;
+                        input.value = tag.value;
+                        form.appendChild(input);
+                    });
                 }
             }
         }

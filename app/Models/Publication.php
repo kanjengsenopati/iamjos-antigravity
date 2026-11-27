@@ -193,15 +193,22 @@ class Publication extends Model
     }
 
     /**
-     * Get parsed references as array
+     * Get parsed references as array (falls back to submission.references when publication.references is empty).
      */
     public function getParsedReferencesAttribute(): array
     {
-        if (empty($this->references)) {
+        $raw = $this->references;
+        if (empty(trim((string) $raw))) {
+            $raw = $this->submission?->references;
+        }
+
+        if (empty(trim((string) $raw))) {
             return [];
         }
 
-        return array_values(array_filter(array_map('trim', explode("\n", $this->references))));
+        $lines = preg_split('/\R/u', (string) $raw) ?: [];
+
+        return array_values(array_filter(array_map('trim', $lines), static fn (string $line): bool => $line !== ''));
     }
 
     /**
@@ -244,11 +251,16 @@ class Publication extends Model
         $newVersion->version = $this->version + 1;
         $newVersion->status = self::STATUS_QUEUED;
         $newVersion->date_published = null;
+        $newVersion->doi = null;
+        $newVersion->doi_suffix = null;
+        $newVersion->doi_status = 'not_deposited';
+        $newVersion->crossref_batch_id = null;
         $newVersion->save(); // Fires 'created' event → Observer dispatches ProcessCitationsJob if references non-empty
 
         // Copy authors
         foreach ($this->authors as $author) {
             $newAuthor = $author->replicate();
+            $newAuthor->submission_id = $newAuthor->submission_id ?? $this->submission_id;
             $newAuthor->publication_id = $newVersion->id;
             $newAuthor->save();
         }

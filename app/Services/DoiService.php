@@ -7,10 +7,11 @@ use App\Models\Submission;
 use App\Models\Publication;
 use App\Models\Issue;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * DOI Service
- * 
+ *
  * Handles DOI (Digital Object Identifier) generation and management
  * following OJS 3.3 DOI Plugin patterns.
  */
@@ -21,9 +22,10 @@ class DoiService
      *
      * @param Publication $publication The publication to generate DOI for
      * @param Journal|null $journal Optional journal (defaults to submission's journal)
+     * @param bool $respectCustomSuffix Whether to prioritize an explicit publication doi_suffix
      * @return string|null The generated DOI or null if DOI is disabled
      */
-    public static function generateForPublication(Publication $publication, ?Journal $journal = null): ?string
+    public static function generateForPublication(Publication $publication, ?Journal $journal = null, bool $respectCustomSuffix = true): ?string
     {
         $submission = $publication->submission;
         $journal = $journal ?? $submission?->journal;
@@ -43,28 +45,13 @@ class DoiService
             return null;
         }
 
-        $suffix = self::generateSuffix($publication, $journal);
-        
-        $doi = "{$prefix}/{$suffix}";
+        $suffix = self::generateSuffix($publication, $journal, $respectCustomSuffix);
 
-        // Handle DOI collisions for publications
-        // to prevent PostgreSQL Unique Violation on `publications_doi_unique` constraint.
-        $originalDoi = $doi;
-        $counter = 1;
-        while (\App\Models\Publication::where('doi', $doi)->where('id', '!=', $publication->id)->exists()) {
-            $doi = "{$originalDoi}-{$counter}";
-            $counter++;
-        }
-        
-        return $doi;
+        return "{$prefix}/{$suffix}";
     }
 
     /**
      * Generate a DOI for a submission (via its current publication).
-     *
-     * @param Submission $submission The submission to generate DOI for
-     * @param Journal|null $journal Optional journal (defaults to submission's journal)
-     * @return string|null The generated DOI or null if DOI is disabled
      */
     public static function generateForSubmission(Submission $submission, ?Journal $journal = null): ?string
     {
@@ -77,10 +64,6 @@ class DoiService
 
     /**
      * Generate a DOI for an issue based on journal settings.
-     *
-     * @param Issue $issue The issue to generate DOI for
-     * @param Journal|null $journal Optional journal (defaults to issue's journal)
-     * @return string|null The generated DOI or null if DOI is disabled
      */
     public static function generateForIssue(Issue $issue, ?Journal $journal = null): ?string
     {
@@ -108,76 +91,109 @@ class DoiService
             $issue->volume ?? 0,
             $issue->number ?? 0
         );
-        
+
         $doi = "{$prefix}/{$suffix}";
 
         // Handle DOI collisions for issues (including soft-deleted ones)
-        // to prevent PostgreSQL Unique Violation on `issues_doi_unique` constraint.
         $originalDoi = $doi;
         $counter = 1;
-        while (\App\Models\Issue::withTrashed()->where('doi', $doi)->where('id', '!=', $issue->id)->exists()) {
+        while (Issue::withTrashed()->where('doi', $doi)->where('id', '!=', $issue->id)->exists()) {
             $doi = "{$originalDoi}-{$counter}";
             $counter++;
         }
-        
+
         return $doi;
     }
 
     /**
-     * Generate suffix based on journal settings.
-     *
-     * @param Publication $publication
-     * @param Journal $journal
-     * @return string
+     * Ensure an auto-generated DOI suffix does not collide with another publication's DOI.
      */
-    protected static function generateSuffix(Publication $publication, Journal $journal): string
+    protected static function ensureUniqueSuffix(string $baseSuffix, Publication $publication, Journal $journal): string
     {
+        $prefix = $journal->doi_prefix;
+        if (!$prefix) {
+            return $baseSuffix;
+        }
+
+        $exists = static function (string $candidate) use ($prefix, $publication): bool {
+            return Publication::withTrashed()
+                ->where('doi', "{$prefix}/{$candidate}")
+                ->where('id', '!=', $publication->id)
+                ->exists();
+        };
+
+        if (!$exists($baseSuffix)) {
+            return $baseSuffix;
+        }
+
+        $version = (int) ($publication->version ?? 1);
+        if ($version > 1) {
+            $versioned = "{$baseSuffix}.v{$version}";
+            if (!$exists($versioned)) {
+                return $versioned;
+            }
+            $baseForCounter = $versioned;
+        } else {
+            $baseForCounter = $baseSuffix;
+        }
+
+        $counter = 2;
+        while ($exists("{$baseForCounter}-{$counter}")) {
+            $counter++;
+        }
+
+        return "{$baseForCounter}-{$counter}";
+    }
+
+    /**
+     * Generate suffix based on journal settings.
+     */
+    protected static function generateSuffix(Publication $publication, Journal $journal, bool $respectCustomSuffix = true): string
+    {
+        if ($respectCustomSuffix && !empty($publication->doi_suffix)) {
+            return $publication->doi_suffix;
+        }
+
         $suffixType = $journal->doi_suffix_type ?? 'default';
 
         switch ($suffixType) {
             case 'manual':
-                // For manual, return existing suffix or a placeholder
-                // The actual suffix should be set on the publication itself
-                return $publication->doi_suffix ?? self::generateDefaultSuffix($publication, $journal);
+                if (!empty($publication->doi_suffix)) {
+                    return $publication->doi_suffix;
+                }
+                $baseSuffix = self::generateDefaultSuffix($publication, $journal);
+                break;
 
             case 'custom_pattern':
                 $pattern = $journal->doi_custom_pattern;
-                if ($pattern) {
-                    return self::parsePattern($pattern, $publication, $journal);
-                }
-                // Fall through to default if no pattern set
+                $baseSuffix = $pattern
+                    ? self::parsePattern($pattern, $publication, $journal)
+                    : self::generateDefaultSuffix($publication, $journal);
+                break;
 
             case 'default':
             default:
-                return self::generateDefaultSuffix($publication, $journal);
+                $baseSuffix = self::generateDefaultSuffix($publication, $journal);
+                break;
         }
+
+        return self::ensureUniqueSuffix($baseSuffix, $publication, $journal);
     }
 
     /**
-     * Generate default suffix pattern.
-     * Format: {journal_path}.v{volume}i{issue}.{article_id}
-     * Example: jti.v1i2.100
-     *
-     * @param Publication $publication
-     * @param Journal $journal
-     * @return string
+     * Generate default suffix pattern: {journal_path}.v{volume}i{issue}.{article_id}
      */
     protected static function generateDefaultSuffix(Publication $publication, Journal $journal): string
     {
         $volume = 0;
         $issueNumber = 0;
-        $year = date('Y');
 
-        // Try to get issue information
         $issue = $publication->issue;
         if ($issue) {
             $volume = $issue->volume ?? 0;
             $issueNumber = $issue->number ?? 0;
-            $year = $issue->year ?? date('Y');
         }
 
-        // DOI-01 FIX: Use seq_id for deterministic, human-readable DOI suffixes
-        // instead of UUID substrings which are non-deterministic and collision-prone.
         $submission = $publication->submission;
         $articleId = $submission?->seq_id ?? ($publication->submission_id ? substr($publication->submission_id, -8) : random_int(1000, 9999));
 
@@ -191,19 +207,7 @@ class DoiService
     }
 
     /**
-     * Parse a custom pattern and replace placeholders.
-     * 
-     * Available placeholders:
-     * - %j: Journal path/slug
-     * - %v: Volume number
-     * - %i: Issue number
-     * - %Y: Publication year
-     * - %a: Article/Submission ID
-     *
-     * @param string $pattern
-     * @param Publication $publication
-     * @param Journal $journal
-     * @return string
+     * Parse a custom pattern and replace placeholders (%j, %v, %i, %Y, %a).
      */
     protected static function parsePattern(string $pattern, Publication $publication, Journal $journal): string
     {
@@ -218,7 +222,6 @@ class DoiService
             $year = $issue->year ?? date('Y');
         }
 
-        // DOI-01 FIX: Use seq_id for deterministic article ID in patterns
         $submission = $publication->submission;
         $articleId = $submission?->seq_id ?? ($publication->submission_id ? substr($publication->submission_id, -8) : '00000000');
 
@@ -239,9 +242,7 @@ class DoiService
 
     /**
      * Regenerate all DOIs for a journal.
-     * This clears and regenerates DOIs for all published publications.
      *
-     * @param Journal $journal
      * @return array{success: int, failed: int, skipped: int}
      */
     public static function regenerateAll(Journal $journal): array
@@ -253,14 +254,12 @@ class DoiService
             return $stats;
         }
 
-        // Check if articles should have DOIs
         $doiObjects = $journal->doi_objects ?? [];
         if (!in_array('articles', $doiObjects)) {
             Log::warning("DOI regeneration skipped: Articles are not enabled for DOI in journal {$journal->path}");
             return $stats;
         }
 
-        // Get all published submissions for this journal
         $submissions = Submission::where('journal_id', $journal->id)
             ->where('status', 'published')
             ->with(['publications' => function ($query) {
@@ -271,16 +270,13 @@ class DoiService
 
         foreach ($submissions as $submission) {
             try {
-                // Get the current (latest) publication
                 $publication = $submission->publications->first();
-                
+
                 if (!$publication) {
                     $stats['skipped']++;
                     continue;
                 }
 
-                // DOI-04 FIX: Skip publications with manually-assigned DOIs
-                // to prevent overwriting intentional manual assignments.
                 $suffixType = $journal->doi_suffix_type ?? 'default';
                 if ($suffixType === 'manual' && !empty($publication->doi)) {
                     $stats['skipped']++;
@@ -291,11 +287,11 @@ class DoiService
                     continue;
                 }
 
-                // Generate new DOI
-                $newDoi = self::generateForPublication($publication, $journal);
-                
+                $newDoi = self::generateForPublication($publication, $journal, $suffixType === 'manual');
+
                 if ($newDoi) {
                     $publication->doi = $newDoi;
+                    $publication->doi_suffix = Str::afterLast($newDoi, '/');
                     $publication->save();
                     $stats['success']++;
                 } else {
@@ -313,11 +309,7 @@ class DoiService
     }
 
     /**
-     * Validate a DOI prefix format.
-     * DOI prefixes must start with "10."
-     *
-     * @param string $prefix
-     * @return bool
+     * Validate a DOI prefix format (must start with "10.").
      */
     public static function validatePrefix(string $prefix): bool
     {
@@ -326,14 +318,11 @@ class DoiService
 
     /**
      * Clear all DOIs for a journal.
-     *
-     * @param Journal $journal
-     * @return int Number of DOIs cleared
      */
     public static function clearAll(Journal $journal): int
     {
         $submissionIds = Submission::where('journal_id', $journal->id)->pluck('id');
-        
+
         return Publication::whereIn('submission_id', $submissionIds)
             ->whereNotNull('doi')
             ->update(['doi' => null]);

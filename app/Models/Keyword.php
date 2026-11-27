@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\DB;
 
 class Keyword extends Model
 {
@@ -31,6 +32,12 @@ class Keyword extends Model
      */
     public function scopeSearch($query, string $search)
     {
-        return $query->where('content', 'ILIKE', "%{$search}%");
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+
+        if (DB::getDriverName() === 'pgsql') {
+            return $query->where('content', 'ILIKE', "%{$escaped}%");
+        }
+
+        return $query->whereRaw("content LIKE ? ESCAPE '\\'", ["%{$escaped}%"]);
     }
 }

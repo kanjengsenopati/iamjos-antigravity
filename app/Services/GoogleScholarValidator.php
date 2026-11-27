@@ -15,11 +15,10 @@ class GoogleScholarValidator
      * @param Submission $submission
      * @return array
      */
-    public function validate(Submission $submission): array
+    public function validate(Submission $submission, ?\App\Models\Publication $publication = null): array
     {
         // Resolve Publication (OJS 3.3 Style)
-        // If currentPublication exists (Latest Version), use it.
-        $publication = $submission->currentPublication ?? $submission->publications()->latest('version')->first();
+        $publication = $publication ?? $submission->currentPublication ?? $submission->publications()->latest('version')->first();
 
         // Fallback to Submission if no publication found (Draft/Legacy)
         $data = $publication ?? $submission;
@@ -29,25 +28,35 @@ class GoogleScholarValidator
 
         // 1. Title Check
         // Weight: 20
-        $titleCheck = $this->checkTitle($data->title);
+        $titleCheck = $this->checkTitle($data->title ?? $submission->title);
         $checks[] = $titleCheck;
         $score += $titleCheck['score'];
 
         // 2. Abstract Check
         // Weight: 20
-        $abstractCheck = $this->checkAbstract($data->abstract);
+        $abstractCheck = $this->checkAbstract($data->abstract ?? $submission->abstract);
         $checks[] = $abstractCheck;
         $score += $abstractCheck['score'];
 
         // 3. Authors Check
         // Weight: 20
-        $authorsCheck = $this->checkAuthors($data->authors);
+        $authorsCollection = ($publication && $publication->authors()->count() > 0)
+            ? $publication->authors()->get()
+            : $submission->authors()->get();
+        $authorsCheck = $this->checkAuthors($authorsCollection);
         $checks[] = $authorsCheck;
         $score += $authorsCheck['score'];
 
         // 4. Keywords Check
         // Weight: 10
-        $keywordsCheck = $this->checkKeywords($data->keywords);
+        $keywordsData = $data->keywords;
+        $isEmptyKeywords = empty($keywordsData)
+            || (is_string($keywordsData) && trim($keywordsData) === '[]')
+            || ($keywordsData instanceof \Countable && count($keywordsData) === 0);
+        if ($isEmptyKeywords && $submission->keywords()->count() > 0) {
+            $keywordsData = $submission->keywords()->pluck('content');
+        }
+        $keywordsCheck = $this->checkKeywords($keywordsData);
         $checks[] = $keywordsCheck;
         $score += $keywordsCheck['score'];
 

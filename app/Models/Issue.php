@@ -84,7 +84,7 @@ class Issue extends Model
             $query = $this->where('url_path', $value);
             $issue = $query->first();
             
-            if ($issue && $issue->seq_id && request()->isMethod('GET')) {
+            if ($issue && $issue->seq_id && (request()->isMethod('GET') || request()->isMethod('HEAD'))) {
                 $currentUrl = request()->url();
                 $newUrl = preg_replace('/\/'.preg_quote($value, '/').'(?=\/|$)/', '/' . $issue->seq_id, $currentUrl, 1);
                 if ($newUrl === $currentUrl) {

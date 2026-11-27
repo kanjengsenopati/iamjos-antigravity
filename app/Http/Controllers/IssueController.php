@@ -399,27 +399,63 @@ class IssueController extends Controller
                 throw $e;
             }
 
-            // Also publish all assigned submissions and log activity
+            // Publish only scheduled publications in this issue (OJS 3.x standard:
+            // never auto-publish unscheduled queued draft versions such as v2 drafts).
             $now = now();
-            foreach ($issue->submissions as $sub) {
-                $sub->update([
-                    'status' => Submission::STATUS_PUBLISHED,
-                    'published_at' => $now,
+            $scheduledPublications = \App\Models\Publication::where('issue_id', $issue->id)
+                ->where('status', \App\Models\Publication::STATUS_SCHEDULED)
+                ->get();
+
+            $publishedSubmissionIds = [];
+            foreach ($scheduledPublications as $pub) {
+                $statusChanged = ($pub->status !== \App\Models\Publication::STATUS_PUBLISHED);
+                $pub->update([
+                    'status' => \App\Models\Publication::STATUS_PUBLISHED,
+                    'date_published' => $pub->date_published ?? $now,
                 ]);
+                $publishedSubmissionIds[] = $pub->submission_id;
 
-                // Update currentPublication so PublicationObserver triggers ProcessCitationsJob and Crossref deposit
-                $pub = $sub->currentPublication ?? $sub->getOrCreatePublication();
-                if ($pub) {
-                    $statusChanged = ($pub->status !== \App\Models\Publication::STATUS_PUBLISHED);
-                    $pub->update([
-                        'status' => \App\Models\Publication::STATUS_PUBLISHED,
-                        'date_published' => $pub->date_published ?? $now,
-                        'issue_id' => $pub->issue_id ?? $issue->id,
+                if (!$statusChanged && !empty(trim($pub->references ?? ''))) {
+                    \App\Jobs\ProcessCitationsJob::dispatch($pub->id);
+                }
+            }
+            $publishedSubmissionIds = array_values(array_unique($publishedSubmissionIds));
+
+            // Sync submissions that had a scheduled publication published in this issue,
+            // were already scheduled on this issue, or are legacy accepted submissions without publications.
+            $publishedSubmissions = Submission::where(function ($query) use ($issue, $publishedSubmissionIds) {
+                if (!empty($publishedSubmissionIds)) {
+                    $query->whereIn('id', $publishedSubmissionIds)
+                        ->orWhere(function ($legacyQuery) use ($issue) {
+                            $legacyQuery->where('issue_id', $issue->id)
+                                ->where(function ($q) {
+                                    $q->where('status', Submission::STATUS_SCHEDULED)
+                                        ->orWhere(function ($acceptedQuery) {
+                                            $acceptedQuery->where('status', Submission::STATUS_ACCEPTED)
+                                                ->doesntHave('publications');
+                                        });
+                                });
+                        });
+                } else {
+                    $query->where('issue_id', $issue->id)
+                        ->where(function ($q) {
+                            $q->where('status', Submission::STATUS_SCHEDULED)
+                                ->orWhere(function ($acceptedQuery) {
+                                    $acceptedQuery->where('status', Submission::STATUS_ACCEPTED)
+                                        ->doesntHave('publications');
+                                });
+                        });
+                }
+            })->get();
+
+            foreach ($publishedSubmissions as $sub) {
+                if ($sub->publications()->exists()) {
+                    $sub->syncLifecycleFromPublications($now);
+                } else {
+                    $sub->update([
+                        'status' => Submission::STATUS_PUBLISHED,
+                        'published_at' => $sub->published_at ?? $now,
                     ]);
-
-                    if (!$statusChanged && !empty(trim($pub->references ?? ''))) {
-                        \App\Jobs\ProcessCitationsJob::dispatch($pub->id);
-                    }
                 }
 
                 SubmissionLog::log(
@@ -435,9 +471,9 @@ class IssueController extends Controller
             if ($request->boolean('send_email')) {
                 $authorEmails = collect();
 
-                $issue->loadMissing(['submissions.authors', 'submissions.currentPublication.authors', 'submissions.author']);
+                $publishedSubmissions->loadMissing(['authors', 'currentPublication.authors', 'author']);
 
-                foreach ($issue->submissions as $sub) {
+                foreach ($publishedSubmissions as $sub) {
                     // 2a. Authors from submission_authors
                     if ($sub->authors) {
                         foreach ($sub->authors as $author) {
@@ -491,7 +527,7 @@ class IssueController extends Controller
                 }
             }
 
-            $successMessage = 'Issue published successfully. ' . $issue->submissions()->count() . ' article(s) are now live.';
+            $successMessage = 'Issue published successfully. ' . $publishedSubmissions->count() . ' article(s) are now live.';
 
             // Return JSON for AJAX requests (from modal fetch)
             if ($request->expectsJson()) {
@@ -532,35 +568,59 @@ class IssueController extends Controller
             abort(404);
         }
 
-        $issue->update([
-            'is_published' => false,
-            'published_at' => null,
-        ]);
-
-        // Revert submissions to accepted status and log activity
-        foreach ($issue->submissions as $sub) {
-            $sub->update([
-                'status' => Submission::STATUS_ACCEPTED,
+        \Illuminate\Support\Facades\DB::transaction(function () use ($issue) {
+            $issue->update([
+                'is_published' => false,
                 'published_at' => null,
             ]);
 
-            if ($sub->currentPublication) {
-                $sub->currentPublication->update([
-                    'status' => \App\Models\Publication::STATUS_UNPUBLISHED,
-                    'date_published' => null,
+            $affectedSubmissionIds = \App\Models\Publication::where('issue_id', $issue->id)
+                ->where('status', \App\Models\Publication::STATUS_PUBLISHED)
+                ->pluck('submission_id')
+                ->unique()
+                ->values()
+                ->all();
+
+            \App\Models\Publication::where('issue_id', $issue->id)
+                ->where('status', \App\Models\Publication::STATUS_PUBLISHED)
+                ->update([
+                    'status' => \App\Models\Publication::STATUS_SCHEDULED,
                 ]);
+
+            $submissions = Submission::where(function ($query) use ($issue, $affectedSubmissionIds) {
+                if (!empty($affectedSubmissionIds)) {
+                    $query->whereIn('id', $affectedSubmissionIds)
+                        ->orWhere(function ($legacyQuery) use ($issue) {
+                            $legacyQuery->where('issue_id', $issue->id)
+                                ->where('status', Submission::STATUS_PUBLISHED);
+                        });
+                } else {
+                    $query->where('issue_id', $issue->id)
+                        ->where('status', Submission::STATUS_PUBLISHED);
+                }
+            })->get();
+
+            foreach ($submissions as $sub) {
+                if ($sub->publications()->exists()) {
+                    $sub->syncLifecycleFromPublications();
+                } else {
+                    $sub->update([
+                        'status' => Submission::STATUS_SCHEDULED,
+                        'published_at' => null,
+                    ]);
+                }
+
+                SubmissionLog::log(
+                    submission: $sub,
+                    eventType: SubmissionLog::EVENT_UNPUBLISHED,
+                    title: 'Article Unpublished',
+                    description: "Unpublished due to issue unpublish ({$issue->identifier}).",
+                    stage: $sub->stage
+                );
             }
+        });
 
-            SubmissionLog::log(
-                submission: $sub,
-                eventType: SubmissionLog::EVENT_UNPUBLISHED,
-                title: 'Article Unpublished',
-                description: "Unpublished due to issue unpublish ({$issue->identifier}).",
-                stage: $sub->stage
-            );
-        }
-
-        return back()->with('success', 'Issue unpublished. Articles have been reverted to accepted status.');
+        return back()->with('success', 'Issue unpublished. Articles have been reverted to scheduled status.');
     }
 
     /**

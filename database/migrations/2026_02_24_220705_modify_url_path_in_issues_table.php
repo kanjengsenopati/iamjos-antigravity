@@ -57,12 +57,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        try {
-            Schema::table('issues', function (Blueprint $table) {
-                $table->dropUnique('issues_journal_id_url_path_unique');
-            });
-        } catch (\Illuminate\Database\QueryException $e) {
-            // Index might not exist, ignore
-        }
+        // issues_journal_id_url_path_unique is created and dropped by
+        // 2026_01_27_101744_add_display_fields_to_issues_table.php; leave it intact here
+        // so rolling back past both migrations succeeds cleanly without aborting transactions.
     }
 };

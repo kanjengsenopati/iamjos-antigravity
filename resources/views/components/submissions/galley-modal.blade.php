@@ -15,7 +15,7 @@
     - isSubmitting
 --}}
 <div x-show="galleyModalOpen" x-cloak class="fixed inset-0 z-[60] overflow-y-auto"
-    role="dialog" aria-modal="true" aria-labelledby="galley-modal-title" @keydown.escape.window="galleyModalOpen = false">
+    role="dialog" aria-modal="true" aria-labelledby="galley-modal-title" @keydown.escape.window="galleyModalOpen = false; resetGalleyForm()">
 
     <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
         {{-- Backdrop --}}
@@ -27,7 +27,7 @@
             x-transition:leave-start="opacity-100"
             x-transition:leave-end="opacity-0"
             class="fixed inset-0 transition-opacity bg-gray-900/75 backdrop-blur-sm"
-            @click="galleyModalOpen = false"></div>
+            @click="galleyModalOpen = false; resetGalleyForm()"></div>
 
         <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
 
@@ -62,13 +62,14 @@
                 </div>
 
                 {{-- Close Button --}}
-                <button @click="galleyModalOpen = false"
-                    class="text-gray-400 hover:text-gray-600 transition-colors p-1.5 rounded-full hover:bg-gray-100 focus:outline-none">
+                <button type="button" @click="galleyModalOpen = false; resetGalleyForm()"
+                    class="text-slate-600 hover:text-slate-800 transition-colors p-1.5 rounded-full hover:bg-gray-100 focus:outline-none">
                     <i class="text-lg fa-solid fa-xmark"></i>
                     <span class="sr-only">Close</span>
                 </button>
             </div>
 
+            <form @submit.prevent="submitGalley()">
             {{-- Form Body --}}
             <div class="px-6 py-4 space-y-4 bg-white">
 
@@ -122,8 +123,8 @@
                     </label>
                     <div class="flex items-stretch shadow-sm rounded-lg overflow-hidden group focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-1">
                         <span
-                            class="inline-flex items-center px-3 text-slate-500 bg-slate-50 border border-r-0 border-slate-200 rounded-l-lg group-focus-within:border-blue-500 group-focus-within:text-blue-600 transition-colors text-sm">
-                            /article/{{ $submission->slug }}/
+                            class="inline-flex items-center px-3 text-slate-600 bg-slate-50 border border-r-0 border-slate-200 rounded-l-lg group-focus-within:border-blue-500 group-focus-within:text-blue-600 transition-colors text-sm">
+                            /article/{{ $submission->seq_id ?? $submission->slug }}/
                         </span>
                         <input type="text" id="galley-url-path" x-model="galleyUrlPath" placeholder="pdf"
                             class="flex-1 border-slate-200 rounded-r-lg focus:ring-0 focus:border-blue-500 group-focus-within:border-blue-500 py-1.5 text-sm">
@@ -268,11 +269,11 @@
                     Galleys are the final published formats
                 </x-text.caption>
                 <div class="flex items-center w-full gap-3 sm:w-auto">
-                    <button type="button" @click="galleyModalOpen = false"
+                    <button type="button" @click="galleyModalOpen = false; resetGalleyForm()"
                         class="w-full px-5 py-2 transition-colors bg-white border border-slate-200 rounded-[12px] sm:w-auto hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 shadow-sm">
                         <x-text.body class="font-semibold text-slate-700">Cancel</x-text.body>
                     </button>
-                    <button type="button" @click="submitGalley()"
+                    <button type="submit"
                         :disabled="isSubmitting || (!isRemote && !selectedFile && !editingGalley)"
                         class="w-full inline-flex justify-center items-center px-5 py-2 transition-all bg-blue-600 border border-transparent rounded-[12px] sm:w-auto hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none hover:shadow-md">
                         <template x-if="isSubmitting">
@@ -290,6 +291,7 @@
                     </button>
                 </div>
             </div>
+            </form>
         </div>
     </div>
 </div>

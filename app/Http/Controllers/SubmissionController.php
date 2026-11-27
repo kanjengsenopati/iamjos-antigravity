@@ -753,6 +753,9 @@ class SubmissionController extends Controller
             'section',
             'issue',
             'authors',
+            'publications.authors',
+            'publications.issue',
+            'publications.section',
             'files',
             'discussions.user',
             'discussions.messages.user',
@@ -778,9 +781,15 @@ class SubmissionController extends Controller
             ->get();
 
         $issueOptions = $issues->map(function ($issue) {
+            $isPublished = (bool) ($issue->is_published || $issue->published_at);
             return [
                 'id' => $issue->id,
-                'label' => $issue->identifier . ($issue->published_at ? ' (Published)' : ' (Unpublished)'),
+                'identifier' => $issue->identifier,
+                'title' => $issue->title,
+                'is_published' => $isPublished,
+                'published_at' => $issue->published_at?->format('Y-m-d'),
+                'group' => $isPublished ? 'back' : 'future',
+                'label' => $issue->identifier . ($isPublished ? ' (Published)' : ' (Future Issue)'),
             ];
         })->values();
 

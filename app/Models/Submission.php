@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -141,7 +142,7 @@ class Submission extends Model
         }
 
         // Handle 301 redirect if value is slug/UUID but seq_id exists and value != seq_id
-        if (!is_numeric($value) && $submission->seq_id && request()->isMethod('GET')) {
+        if (!is_numeric($value) && $submission->seq_id && (request()->isMethod('GET') || request()->isMethod('HEAD'))) {
             $currentUrl = request()->url();
             
             // Replace the slug/uuid with the new seq_id
@@ -188,6 +189,8 @@ class Submission extends Model
                 $targetSlug = $baseSlug . '-' . $submission->seq_id;
                 if ($submission->slug !== $targetSlug && !static::withTrashed()->where('slug', $targetSlug)->where('id', '!=', $submission->id)->exists()) {
                     static::where('id', $submission->id)->update(['slug' => $targetSlug]);
+                    $submission->slug = $targetSlug;
+                    $submission->syncOriginalAttribute('slug');
                 }
             }
         });
@@ -418,14 +421,76 @@ class Submission extends Model
                 'references' => $this->references,
             ]);
 
-            // Link authors from submission to publication (update, not clone)
-            foreach ($this->authors as $author) {
-                $author->publication_id = $publication->id;
-                $author->save();
-            }
+            // Migrate legacy submission authors (publication_id = null) in-place to v1
+            $this->authors()
+                ->whereNull('publication_id')
+                ->update(['publication_id' => $publication->id]);
+
+            $this->unsetRelation('authors');
+            $this->unsetRelation('currentPublication');
+            $this->unsetRelation('publications');
+            $this->unsetRelation('publication');
         }
 
         return $publication;
+    }
+
+    /**
+     * Synchronize submission lifecycle fields (status, issue_id, published_at)
+     * from its publication versions using OJS 3.x precedence:
+     * latest PUBLISHED > latest SCHEDULED > latest version (QUEUED/UNPUBLISHED).
+     */
+    public function syncLifecycleFromPublications(?CarbonInterface $publishedAtOverride = null): void
+    {
+        if (!$this->publications()->exists()) {
+            return;
+        }
+
+        $latestPublished = $this->publications()
+            ->where('status', Publication::STATUS_PUBLISHED)
+            ->orderByDesc('version')
+            ->first();
+
+        if ($latestPublished) {
+            $this->update([
+                'status' => self::STATUS_PUBLISHED,
+                'issue_id' => $latestPublished->issue_id,
+                'published_at' => $publishedAtOverride
+                    ?? $this->published_at
+                    ?? $latestPublished->date_published
+                    ?? now(),
+            ]);
+            return;
+        }
+
+        $latestScheduled = $this->publications()
+            ->where('status', Publication::STATUS_SCHEDULED)
+            ->orderByDesc('version')
+            ->first();
+
+        if ($latestScheduled) {
+            $this->update([
+                'status' => self::STATUS_SCHEDULED,
+                'issue_id' => $latestScheduled->issue_id,
+                'published_at' => null,
+            ]);
+            return;
+        }
+
+        $latest = $this->publications()
+            ->orderByDesc('version')
+            ->first();
+
+        $updates = [
+            'issue_id' => $latest?->issue_id,
+            'published_at' => null,
+        ];
+
+        if (in_array($this->status, [self::STATUS_PUBLISHED, self::STATUS_SCHEDULED], true)) {
+            $updates['status'] = self::STATUS_IN_PRODUCTION;
+        }
+
+        $this->update($updates);
     }
 
     /**
