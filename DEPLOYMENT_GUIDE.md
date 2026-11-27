@@ -1,81 +1,74 @@
-# 🚀 Panduan Deployment & Alur Kerja Tim (IamJOS)
+# 🚀 Panduan Multi-Deployment & Central Staging (IamJOS)
 
-Dokumen ini menjelaskan cara tim bekerja dengan branch dan bagaimana proses deployment otomatis ke VPS dilakukan menggunakan GitHub Actions.
-
----
-
-## 1. Struktur Branch (Git Flow)
-
-Kita menggunakan 3 branch utama yang masing-masing terhubung ke lingkungan (environment) berbeda di VPS:
-
-| Branch | Lingkungan | URL (Contoh) | Deskripsi |
-| :--- | :--- | :--- | :--- |
-| `dev` | Development | `dev.iamjos.id` | Tempat fitur baru digabungkan pertama kali. |
-| `staging` | Staging | `staging.iamjos.id` | Tempat testing final sebelum rilis. |
-| `main` | Production | `iamjos.id` | Versi stabil yang diakses oleh user umum. |
+Dokumen ini menjelaskan arsitektur **Multi-Deployment Management** IamJOS menggunakan model **2-Tier Git Flow (`staging` → `main`)** dengan **1 Central Staging (`staging.iamjos.id`)** dan banyak domain production.
 
 ---
 
-## 2. Cara Kerja Tim (Daily Workflow)
+## 1. Arsitektur Branch & Environment (2-Tier Flow)
 
-1.  **Tarik Kode Terbaru**: `git checkout dev` lalu `git pull origin dev`.
-2.  **Buat Branch Fitur**: `git checkout -b feat/nama-fitur`.
-3.  **Selesaikan Coding**: Lakukan commit seperti biasa.
-4.  **Push ke GitHub**: `git push origin feat/nama-fitur`.
-5.  **Buat Pull Request (PR)**: Di GitHub, buat PR dari branch fitur Anda ke branch `dev`.
-6.  **Merge**: Setelah di-review, merge ke `dev`. GitHub Actions akan otomatis meng-update server development.
+Karena seluruh website jurnal menggunakan **1 kode sumber IamJOS yang sama** (dibedakan oleh `.env` dan database masing-masing), kita menggunakan **1 Central Staging** sebagai gerbang QA tunggal sebelum rilis ke seluruh domain produksi:
 
----
-
-## 3. Konfigurasi GitHub Secrets
-
-Agar deployment otomatis berjalan, Anda (sebagai pemilik Repo) harus mengisi **Secrets** di Settings GitHub Repo:
-
-1.  Buka **Settings > Secrets and variables > Actions**.
-2.  Tambahkan **Repository Secrets** berikut:
-
-| Secret Name | Deskripsi | Contoh Nilai |
-| :--- | :--- | :--- |
-| `SERVER_IP` | Alamat IP VPS Anda | `103.87.67.8` |
-| `SERVER_USER` | Username SSH (root/ubuntu) | `root` |
-| `SSH_PRIVATE_KEY` | Isi dari file `.id_rsa` Anda | `-----BEGIN OPENSSH PRIVATE KEY-----...` |
-| `SERVER_PORT` | Port SSH VPS Anda (Opsional, default 22) | `22` atau `2202` |
-| `DEV_PATH` | Path folder dev di VPS | `/var/www/iamjos-dev` |
-| `STAGING_PATH` | Path folder staging di VPS | `/var/www/iamjos-staging` |
-| `PROD_PATH` | Path folder production di VPS | `/var/www/iamjos-prod` |
+| Branch | Environment | Domain / Target | Path VPS (aaPanel) | Fungsi Utama |
+| :--- | :--- | :--- | :--- | :--- |
+| **`staging`** | **Central Staging** | `https://staging.iamjos.id` | `/home/wwwroot/staging.iamjos.id` *(atau secret `STAGING_PATH`)* | Gerbang QA tunggal untuk menguji fitur & migrasi DB sebelum masuk ke production. |
+| **`main`** | **Multi-Production** | `https://multilingualjournal.org` *(aktif)* + katalog tenant lain (`iamjos.id`, `ejournal.apdesyi.or.id`, dll.) | `/home/wwwroot/<domain>` | Rilis produksi stabil untuk seluruh domain aktif atau per-domain via *Selective Deploy*. |
 
 ---
 
-## 4. Persiapan di Sisi VPS (Satu Kali Saja)
+## 2. Alur Kerja Harian (Anti Branch-Drift)
 
-Di dalam server VPS, lakukan langkah berikut untuk setiap folder (`dev`, `staging`, `prod`):
-
-1.  **Clone Repo**:
-    ```bash
-    git clone https://github.com/kanjengsenopati/iamjos-antigravity.git /var/www/iamjos-dev
-    ```
-2.  **Set Permission**:
-    ```bash
-    chown -R www-data:www-data /var/www/iamjos-dev/storage /var/www/iamjos-dev/bootstrap/cache
-    ```
-3.  **Setup .env**:
-    Copy file `.env` manual ke masing-masing folder dan sesuaikan database-nya.
-4.  **Install Node.js & NPM**:
-    Pastikan Node.js dan NPM terinstall di VPS agar script build Vite asset (`npm install && npm run build`) berjalan dengan lancar saat auto-deploy:
-    ```bash
-    # Contoh install Node.js LTS di Ubuntu:
-    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-    sudo apt-get install -y nodejs
-    ```
-
----
-
-## 5. Keuntungan Alur Ini
-- **Otomatis**: Tidak perlu lagi `ssh` dan `git pull` manual. Cukup `push` kode.
-- **Aman**: Setiap branch punya database dan environment yang terisolasi.
-- **Transparan**: Tim bisa melihat status deployment langsung di tab **Actions** GitHub.
+1. **Selalu mulai dari `main` atau `staging` terbaru**:
+   ```bash
+   git checkout staging
+   git pull origin main
+   ```
+2. **Kerjakan fitur di branch fitur (opsional) atau langsung di `staging`**, lalu push ke `staging`:
+   ```bash
+   git push origin staging
+   ```
+   ➡️ GitHub Actions otomatis men-deploy ke **`https://staging.iamjos.id`**.
+3. **Uji di Browser pada `https://staging.iamjos.id`**.
+4. **Promosi ke Production (`main`)**:
+   Setelah terverifikasi mulus di `staging.iamjos.id`, buat Pull Request `staging` → `main` (atau merge fast-forward):
+   ```bash
+   git checkout main
+   git pull origin main
+   git merge staging
+   git push origin main
+   ```
+   ➡️ GitHub Actions otomatis men-deploy ke semua target produksi yang berstatus `"active": True` (saat ini `multilingualjournal.org`).
 
 ---
 
-> [!TIP]
-> Jika deployment gagal, cek tab **Actions** di GitHub untuk melihat log error-nya secara detail.
+## 3. Selective Manual Deploy (Deploy ke 1 Domain Saja Tanpa Push)
+
+Kapan pun Anda ingin men-deploy ke **1 domain tertentu saja** (misal hanya ke `iamjos-id` atau `ejournal` yang berstatus `"active": False` pada katalog otomatis):
+
+1. Buka repositori GitHub → tab **Actions** → pilih **CI/CD Pipeline — IAMJOS (Multi-Deployment & Central Staging)**.
+2. Klik tombol **Run workflow** di kanan atas.
+3. Pilih branch (`main` atau `staging`) dan pilih **Target** dari dropdown (`multilingualjournal`, `iamjos-id`, `ejournal`, `staging`, dll.).
+4. Klik **Run workflow**.
+
+---
+
+## 4. Proteksi Keamanan Otomatis di `staging.iamjos.id` (Staging Safety Shield)
+
+Saat aplikasi berjalan dengan `APP_ENV=staging` atau diakses dari subdomain `staging.*`, sistem otomatis mengaktifkan 4 pengaman:
+
+1. **Anti-Duplikat Google Scholar (`X-Robots-Tag`)**: Middleware `StagingEnvironmentShield` menyuntikkan HTTP header `X-Robots-Tag: noindex, nofollow, noarchive` di seluruh halaman & file PDF.
+2. **Dynamic `robots.txt` Block**: `https://staging.iamjos.id/robots.txt` otomatis mengembalikan `Disallow: /`.
+3. **Email & WhatsApp Shield**:
+   - Pengiriman email keluar otomatis ditahan ke `storage/logs/laravel.log` (`mail.default = log`) dan tidak ditimpa oleh kredensial SMTP database produksi. *(Opsional: isi `STAGING_MAIL_TO=email-anda@domain.com` di `.env` staging jika ingin semua email uji coba dialihkan ke inbox Anda).*
+   - Pengiriman WhatsApp (`WaGateway`) otomatis di-skip ke log kecuali `STAGING_ALLOW_LIVE_WA=true`.
+4. **Crossref DOI Shield**: Auto-deposit DOI ke Crossref (`PublicationObserver`) otomatis dinonaktifkan kecuali `STAGING_ALLOW_CROSSREF_DEPOSIT=true` agar klik *Publish* di staging tidak pernah menimpa URL DOI asli di Crossref.
+
+---
+
+## 5. Setup Sekali Jalan untuk `staging.iamjos.id` di aaPanel VPS
+
+1. **DNS**: Buat *A Record* `staging.iamjos.id` mengarah ke IP VPS Anda.
+2. **aaPanel Website**:
+   - Tambahkan site `staging.iamjos.id` dengan Root Directory `/home/wwwroot/staging.iamjos.id/public` (setelah deploy pertama) + aktifkan SSL Let's Encrypt dan PHP 8.4.
+3. **Database Terisolasi**:
+   - Buat database PostgreSQL khusus bernama **`iamjos_staging`** (jangan pernah berbagi database dengan domain produksi!).
+   - Anda bisa menyalin snapshot data dari salah satu jurnal produksi ke `iamjos_staging` untuk bahan pengujian realistis, lalu sesuaikan `DB_DATABASE=iamjos_staging` dan `APP_ENV=staging` di `/home/wwwroot/staging.iamjos.id/.env`.

@@ -1,19 +1,38 @@
-name: CI/CD Pipeline — IAMJOS
+name: CI/CD Pipeline — IAMJOS (Multi-Deployment & Central Staging)
 
 # ============================================================
-# Trigger: semua push dan pull request ke branch utama
+# 2-Tier Git Flow + Selective Manual Deployment:
+# - push ke `staging`  -> Auto-deploy ke Central Staging (staging.iamjos.id)
+# - push ke `main`     -> Auto-deploy ke seluruh Production Target aktif
+# - workflow_dispatch  -> Pilih target spesifik kapan saja dari UI GitHub Actions
 # ============================================================
 on:
   push:
-    branches: [main, staging, dev]
+    branches: [main, staging]
   pull_request:
-    branches: [main, staging, dev]
+    branches: [main, staging]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Pilih target deployment (all-active = sesuai branch, atau pilih 1 domain spesifik)"
+        required: true
+        default: "all-active"
+        type: choice
+        options:
+          - all-active
+          - staging
+          - multilingualjournal
+          - iamjos-id
+          - ejournal
+          - iamjos
+          - journal-apdesyi
+          - klipang
+          - sisdev
 
 jobs:
   # ============================================================
   # JOB 1: TEST
-  # Berjalan pada semua push dan pull request.
-  # Pipeline berhenti di sini jika test atau analisis statis gagal.
+  # Berjalan pada semua push, pull request, dan workflow_dispatch.
   # ============================================================
   test:
     name: 🧪 Test & Analisis Statis
@@ -71,7 +90,6 @@ jobs:
       - name: Siapkan environment testing
         run: |
           cp .env.example .env
-          # Buat direktori yang diperlukan Laravel (tidak di-commit ke git)
           mkdir -p storage/framework/cache/data
           mkdir -p storage/framework/sessions
           mkdir -p storage/framework/views
@@ -79,7 +97,6 @@ jobs:
           mkdir -p bootstrap/cache
           chmod -R 775 storage bootstrap/cache
           php artisan key:generate --ansi
-          # Capture APP_KEY dari .env dan export ke GITHUB_ENV
           APP_KEY=$(grep '^APP_KEY=' .env | cut -d '=' -f2)
           echo "APP_KEY=$APP_KEY" >> $GITHUB_ENV
         env:
@@ -124,8 +141,6 @@ jobs:
 
       - name: Jalankan test suite (Pest) - Non-blocking
         run: php artisan test --ansi
-        # OPSI B: Test tetap jalan tapi tidak blocking deployment
-        # Deployment akan tetap lanjut meski test fail
         continue-on-error: true
         env:
           APP_ENV: testing
@@ -143,7 +158,6 @@ jobs:
 
       - name: PHPStan — Analisis Statis Level 5 - Non-blocking
         run: vendor/bin/phpstan analyse --level=5 --no-progress --ansi
-        # OPSI B: PHPStan juga non-blocking
         continue-on-error: true
         env:
           APP_ENV: testing
@@ -160,14 +174,13 @@ jobs:
 
   # ============================================================
   # JOB 2: BUILD
-  # Hanya berjalan setelah job test lulus.
-  # Hanya pada push (bukan pull request).
+  # Berjalan setelah job test pada push atau workflow_dispatch.
   # ============================================================
   build:
     name: 🔨 Build Assets Production
     runs-on: ubuntu-latest
     needs: test
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
 
     steps:
       - name: Checkout kode
@@ -215,51 +228,339 @@ jobs:
           retention-days: 1
 
   # ============================================================
+  # JOB 3A: DEPLOY CENTRAL STAGING (staging.iamjos.id)
+  # Berjalan otomatis saat push ke branch `staging`, atau saat
+  # workflow_dispatch memilih target `staging` / `all-active` di branch staging.
   # ============================================================
-  # JOB 3A: DEPLOY PRODUCTION (MATRIX STRATEGY)
-  # Berjalan jika branch adalah main.
-  # Men-deploy ke 5 folder secara paralel.
+  deploy-staging:
+    name: 🧪 Deploy Central Staging (staging.iamjos.id)
+    runs-on: ubuntu-latest
+    needs: build
+    if: >-
+      (github.event_name == 'push' && github.ref_name == 'staging') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.target == 'staging' || (inputs.target == 'all-active' && github.ref_name == 'staging')))
+    environment:
+      name: staging
+      url: https://staging.iamjos.id
+
+    steps:
+      - name: Tentukan konfigurasi Central Staging
+        run: |
+          STAGING_DIR="${{ secrets.STAGING_PATH }}"
+          if [ -z "$STAGING_DIR" ]; then
+            STAGING_DIR="/home/wwwroot/staging.iamjos.id"
+          fi
+          echo "TARGET_PATH=$STAGING_DIR" >> $GITHUB_ENV
+          echo "APP_URL=https://staging.iamjos.id" >> $GITHUB_ENV
+          echo "ENV_LABEL=CENTRAL STAGING (staging.iamjos.id)" >> $GITHUB_ENV
+
+      - name: Checkout kode
+        uses: actions/checkout@v4
+
+      - name: Download build assets artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: build-assets-${{ github.sha }}
+          path: .
+
+      - name: Create deployment archive
+        run: |
+          tar -czf /tmp/deploy-${{ github.sha }}-staging.tar.gz \
+            --exclude=node_modules \
+            --exclude=.git \
+            --exclude=.env \
+            --exclude=tests \
+            --exclude=storage \
+            --exclude=public/storage \
+            .
+          mv /tmp/deploy-${{ github.sha }}-staging.tar.gz ./deploy.tar.gz
+
+      - name: Copy deployment archive to VPS via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SERVER_PORT || '22' }}
+          source: "deploy.tar.gz"
+          target: "/tmp/${{ github.sha }}-staging"
+
+      - name: Deploy ke Central Staging VPS via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SERVER_PORT || '22' }}
+          script: |
+            set -eo pipefail
+
+            TARGET_PATH="${{ env.TARGET_PATH }}"
+            APP_URL="${{ env.APP_URL }}"
+            TMP_DIR="/tmp/${{ github.sha }}-staging"
+            TMP_FILE="$TMP_DIR/deploy.tar.gz"
+
+            echo "🚀 Memulai deployment ke ${{ env.ENV_LABEL }}..."
+            echo "📂 Target Path: $TARGET_PATH"
+
+            # Deteksi PHP 8.4 Binary (aaPanel standard vs system)
+            PHP_CMD="php"
+            if [ -x "/www/server/php/84/bin/php" ]; then
+              PHP_CMD="/www/server/php/84/bin/php"
+            elif command -v php8.4 >/dev/null 2>&1; then
+              PHP_CMD="php8.4"
+            fi
+            echo "ℹ️ Menggunakan PHP Binary: $($PHP_CMD -v | head -n 1)"
+
+            mkdir -p "$TARGET_PATH"
+
+            # Bebaskan file .user.ini jika dikunci atribut immutable (aaPanel)
+            if [ -f "$TARGET_PATH/public/.user.ini" ]; then
+              sudo chattr -i "$TARGET_PATH/public/.user.ini" 2>/dev/null || true
+              chmod 777 "$TARGET_PATH/public/.user.ini" 2>/dev/null || true
+              rm -f "$TARGET_PATH/public/.user.ini" 2>/dev/null || true
+            fi
+
+            # Backup file .env yang ada di VPS sebelum overwrite
+            if [ -f "$TARGET_PATH/.env" ]; then
+              cp "$TARGET_PATH/.env" "$TMP_DIR/.env.backup"
+            fi
+
+            # Ekstrak arsip ke target path
+            tar -xzf "$TMP_FILE" -C "$TARGET_PATH"
+
+            # Hapus public/robots.txt statis warisan agar route dinamis /robots.txt (Disallow: /) aktif
+            rm -f "$TARGET_PATH/public/robots.txt" 2>/dev/null || true
+
+            # Kembalikan file .env dari backup jika ada
+            if [ -f "$TMP_DIR/.env.backup" ]; then
+              mv "$TMP_DIR/.env.backup" "$TARGET_PATH/.env"
+            fi
+
+            rm -rf "$TMP_DIR" 2>/dev/null || true
+            cd "$TARGET_PATH"
+
+            mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/backups bootstrap/cache
+            chmod -R 775 storage bootstrap/cache 2>/dev/null || chmod -R 777 storage bootstrap/cache 2>/dev/null || true
+
+            # Jika .env sudah ada, pastikan APP_ENV=staging dan IAMJOS_INSTANCE_ID terisolasi
+            if [ -f .env ]; then
+              sed -i 's/^APP_ENV=.*/APP_ENV=staging/' .env || true
+              if grep -q '^IAMJOS_INSTANCE_ID=' .env; then
+                sed -i 's/^IAMJOS_INSTANCE_ID=.*/IAMJOS_INSTANCE_ID=iamjos-central-staging/' .env || true
+              else
+                echo "IAMJOS_INSTANCE_ID=iamjos-central-staging" >> .env
+              fi
+            fi
+
+            if [ -f .env ] && [ ! -f storage/installed ]; then
+              DB_NAME_CHECK=$(grep "^DB_DATABASE=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
+              if [ -n "$DB_NAME_CHECK" ] && [ "$DB_NAME_CHECK" != "sqlite" ]; then
+                echo "✅ Mendeteksi instalasi staging (.env ditemukan). Membuat flag storage/installed..."
+                echo "installed_at: $(date)" > storage/installed
+              fi
+            fi
+
+            if [ ! -f storage/installed ]; then
+              echo "⚠️ File storage/installed belum ditemukan di Central Staging."
+              echo "Menyiapkan environment staging awal untuk Web Installer..."
+
+              if [ ! -f .env ]; then
+                cp .env.example .env
+                sed -i 's/^APP_ENV=.*/APP_ENV=staging/' .env || true
+                sed -i "s|^APP_URL=.*|APP_URL=$APP_URL|" .env || true
+                sed -i 's/^IAMJOS_INSTANCE_ID=.*/IAMJOS_INSTANCE_ID=iamjos-central-staging/' .env || true
+                echo "MAIL_MAILER=log" >> .env
+                echo "📝 File .env staging dibuat dari .env.example"
+              fi
+
+              rm -f bootstrap/cache/*.php 2>/dev/null || true
+              $PHP_CMD artisan key:generate --force --ansi
+
+              PHP_FPM_USER=$(ps aux | grep '[p]hp-fpm.*pool' | head -1 | awk '{print $1}' 2>/dev/null || echo "www")
+              sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} storage bootstrap/cache .env 2>/dev/null || \
+                sudo chown -R www:www storage bootstrap/cache .env 2>/dev/null || true
+              chmod -R 775 storage bootstrap/cache 2>/dev/null || true
+
+              echo "🎉 Bootstrap staging.iamjos.id siap! Silakan selesaikan setup database iamjos_staging di $APP_URL/install atau isi .env manual."
+              exit 0
+            fi
+
+            # Backup database staging SEBELUM migration
+            BACKUP_DIR="$TARGET_PATH/storage/backups"
+            mkdir -p "$BACKUP_DIR" 2>/dev/null || true
+            if command -v pg_dump >/dev/null 2>&1; then
+              (
+                DB_HOST=$(grep "^DB_HOST=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
+                DB_PORT=$(grep "^DB_PORT=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
+                [ -z "$DB_PORT" ] && DB_PORT="5432"
+                DB_DATABASE=$(grep "^DB_DATABASE=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
+                DB_USERNAME=$(grep "^DB_USERNAME=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
+                DB_PASSWORD=$(grep "^DB_PASSWORD=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
+                if [ -n "$DB_DATABASE" ]; then
+                  echo "📦 Membuat backup staging database $DB_DATABASE..."
+                  PGPASSWORD="$DB_PASSWORD" pg_dump -h "${DB_HOST:-127.0.0.1}" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_DATABASE" --no-password 2>/dev/null | gzip > "$BACKUP_DIR/backup-staging-$(date +%Y%m%d-%H%M%S).sql.gz" 2>/dev/null || true
+                fi
+                find "$BACKUP_DIR" -name "backup-*.sql.gz" -mtime +7 -delete 2>/dev/null || true
+              ) || true
+            fi
+
+            # Selaraskan kepemilikan tabel PostgreSQL
+            (
+              DB_DATABASE=$(grep "^DB_DATABASE=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
+              DB_USERNAME=$(grep "^DB_USERNAME=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
+              PSQL_BIN=""
+              for p in /www/server/pgsql/bin/psql /usr/lib/postgresql/*/bin/psql /usr/bin/psql /usr/local/bin/psql; do
+                if [ -x "$p" ]; then
+                  PSQL_BIN="$p"
+                  break
+                fi
+              done
+              [ -z "$PSQL_BIN" ] && command -v psql >/dev/null 2>&1 && PSQL_BIN="psql"
+
+              if [ -n "$PSQL_BIN" ] && [ -n "$DB_DATABASE" ] && [ -n "$DB_USERNAME" ]; then
+                sudo -u postgres "$PSQL_BIN" -d "$DB_DATABASE" -c "REASSIGN OWNED BY postgres TO \"$DB_USERNAME\";" 2>/dev/null || true
+                sudo -u postgres "$PSQL_BIN" -d "$DB_DATABASE" -c "DO \$\$ DECLARE r RECORD; BEGIN FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public') LOOP EXECUTE 'ALTER TABLE public.' || quote_ident(r.tablename) || ' OWNER TO ' || quote_ident('$DB_USERNAME'); END LOOP; END \$\$;" 2>/dev/null || true
+              fi
+            ) || true
+
+            rm -f bootstrap/cache/*.php 2>/dev/null || true
+
+            echo "🗄️ Menjalankan database migration di staging..."
+            $PHP_CMD artisan migrate --force --ansi
+
+            $PHP_CMD artisan storage:link --ansi 2>/dev/null || true
+
+            chmod -R 775 storage bootstrap/cache 2>/dev/null || true
+            PHP_FPM_USER=$(ps aux | grep '[p]hp-fpm.*pool' | head -1 | awk '{print $1}' 2>/dev/null || echo "www")
+            sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} storage bootstrap/cache 2>/dev/null || \
+              sudo chown -R www:www storage bootstrap/cache 2>/dev/null || true
+
+            echo "⚡ Membangun ulang cache aplikasi staging..."
+            $PHP_CMD artisan optimize:clear --ansi || true
+            $PHP_CMD artisan config:cache --ansi || ($PHP_CMD artisan config:clear --ansi && echo "⚠️ Config cache fallback to clear") || true
+            $PHP_CMD artisan route:cache --ansi || ($PHP_CMD artisan route:clear --ansi && echo "⚠️ Route cache fallback to clear") || true
+            $PHP_CMD artisan view:cache --ansi || ($PHP_CMD artisan view:clear --ansi && echo "⚠️ View cache fallback to clear") || true
+            $PHP_CMD artisan livewire:publish --assets --force --ansi 2>/dev/null || true
+
+            chmod -R 775 storage bootstrap/cache 2>/dev/null || true
+            sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} storage bootstrap/cache 2>/dev/null || \
+              sudo chown -R www:www storage bootstrap/cache 2>/dev/null || true
+
+            sudo systemctl reload php8.4-fpm 2>/dev/null || \
+              sudo systemctl reload php-fpm 2>/dev/null || true
+            sudo systemctl reload nginx 2>/dev/null || true
+
+            if [ ! -f "$TARGET_PATH/public/build/manifest.json" ]; then
+              echo "❌ CRITICAL: public/build/manifest.json tidak ditemukan!"
+              exit 1
+            fi
+
+            echo "🎉 Deployment ke ${{ env.ENV_LABEL }} berhasil!"
+
+  # ============================================================
+  # JOB 3B: RESOLVE PRODUCTION MATRIX TARGETS
+  # Mendukung Auto-Deploy pada push ke `main` (semua target `active: true`)
+  # maupun Selective Manual Deploy (`workflow_dispatch`) ke 1 domain tertentu.
+  # ============================================================
+  resolve-targets:
+    name: 🎯 Tentukan Target Multi-Deployment
+    runs-on: ubuntu-latest
+    needs: build
+    if: >-
+      (github.event_name == 'push' && github.ref_name == 'main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target != 'staging' && !(inputs.target == 'all-active' && github.ref_name == 'staging'))
+    outputs:
+      matrix: ${{ steps.filter.outputs.matrix }}
+      has_targets: ${{ steps.filter.outputs.has_targets }}
+
+    steps:
+      - name: Filter daftar domain production
+        id: filter
+        run: |
+          python3 - << 'EOF'
+          import json, os
+
+          event_name = "${{ github.event_name }}"
+          selected = "${{ inputs.target }}" or "all-active"
+
+          # Daftar lengkap seluruh instance Multi-Deployment IamJOS.
+          # Set "active": True agar ikut ter-deploy otomatis setiap push ke `main`.
+          # Set "active": False jika hanya ingin di-deploy manual lewat dropdown GitHub Actions.
+          catalog = [
+              {
+                  "id": "multilingualjournal",
+                  "name": "Multilingual Journal",
+                  "path": "/home/wwwroot/multilingualjournal",
+                  "url": "https://multilingualjournal.org",
+                  "active": True,
+              },
+              {
+                  "id": "iamjos-id",
+                  "name": "IAMJOS ID",
+                  "path": "/home/wwwroot/iamjos.id",
+                  "url": "https://iamjos.id",
+                  "active": False,
+              },
+              {
+                  "id": "ejournal",
+                  "name": "E-Journal Apdesyi",
+                  "path": "/www/wwwroot/ejournal.apdesyi.or.id",
+                  "url": "https://ejournal.apdesyi.or.id",
+                  "active": False,
+              },
+              {
+                  "id": "iamjos",
+                  "name": "IAMJOS Apdesyi",
+                  "path": "/home/wwwroot/iamjos.apdesyi",
+                  "url": "https://iamjos.apdesyi",
+                  "active": False,
+              },
+              {
+                  "id": "journal-apdesyi",
+                  "name": "Journal Apdesyi",
+                  "path": "/home/wwwroot/journal.apdesyi.or.id",
+                  "url": "https://journal.apdesyi.or.id",
+                  "active": False,
+              },
+              {
+                  "id": "klipang",
+                  "name": "Klipang",
+                  "path": "/home/wwwroot/klipang.iamjos.id",
+                  "url": "https://klipang.iamjos.id",
+                  "active": False,
+              },
+              {
+                  "id": "sisdev",
+                  "name": "Sisdev",
+                  "path": "/home/wwwroot/sisdev.iamjos.id",
+                  "url": "https://sisdev.iamjos.id",
+                  "active": False,
+              },
+          ]
+
+          if event_name == "workflow_dispatch" and selected != "all-active":
+              targets = [t for t in catalog if t["id"] == selected]
+          else:
+              targets = [t for t in catalog if t["active"]]
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"matrix={json.dumps({'target': targets})}\n")
+              fh.write(f"has_targets={'true' if targets else 'false'}\n")
+          EOF
+
+  # ============================================================
+  # JOB 3C: DEPLOY PRODUCTION (MULTI-DEPLOYMENT MATRIX)
   # ============================================================
   deploy-production:
     name: 🚀 Deploy ke ${{ matrix.target.name }}
     runs-on: ubuntu-latest
-    needs: build
-    if: github.ref_name == 'main' && github.event_name == 'push'
+    needs: [build, resolve-targets]
+    if: needs.resolve-targets.outputs.has_targets == 'true'
     environment: production
     strategy:
       fail-fast: false
-      matrix:
-        target:
-          # ─── TEMPORARILY DISABLED: fokus deploy ke multilingualjournal dulu ───
-          # - id: ejournal
-          #   name: "E-Journal"
-          #   path: "/www/wwwroot/ejournal.apdesyi.or.id"
-          #   url: "https://ejournal.apdesyi.or.id"
-          # - id: iamjos
-          #   name: "IAMJOS Apdesyi"
-          #   path: "/home/wwwroot/iamjos.apdesyi"
-          #   url: "https://iamjos.apdesyi"
-          # - id: iamjos-id
-          #   name: "IAMJOS ID"
-          #   path: "/home/wwwroot/iamjos.id"
-          #   url: "https://iamjos.id"
-          # - id: journal-apdesyi
-          #   name: "Journal Apdesyi"
-          #   path: "/home/wwwroot/journal.apdesyi.or.id"
-          #   url: "https://journal.apdesyi.or.id"
-          # - id: klipang
-          #   name: "Klipang"
-          #   path: "/home/wwwroot/klipang.iamjos.id"
-          #   url: "https://klipang.iamjos.id"
-          # - id: sisdev
-          #   name: "Sisdev"
-          #   path: "/home/wwwroot/sisdev.iamjos.id"
-          #   url: "https://sisdev.iamjos.id"
-          # ─── ACTIVE TARGET ───
-          - id: multilingualjournal
-            name: "Multilingual Journal"
-            path: "/home/wwwroot/multilingualjournal"
-            url: "https://multilingualjournal.org"
+      matrix: ${{ fromJson(needs.resolve-targets.outputs.matrix) }}
 
     steps:
       - name: Checkout kode
@@ -309,7 +610,7 @@ jobs:
             TMP_DIR="/tmp/${{ github.sha }}-${{ matrix.target.id }}"
             TMP_FILE="$TMP_DIR/deploy.tar.gz"
 
-            echo "🚀 Memulai deployment ke ${{ matrix.target.name }}..."
+            echo "🚀 Memulai deployment ke ${{ matrix.target.name }} ($APP_URL)..."
 
             # Deteksi PHP 8.4 Binary (aaPanel standard vs system)
             PHP_CMD="php"
@@ -320,7 +621,6 @@ jobs:
             fi
             echo "ℹ️ Menggunakan PHP Binary: $($PHP_CMD -v | head -n 1)"
 
-            # Buat direktori target jika belum ada
             mkdir -p "$TARGET_PATH"
 
             # Bebaskan file .user.ini jika dikunci atribut immutable (aaPanel)
@@ -346,39 +646,30 @@ jobs:
               mv "$TMP_DIR/.env.backup" "$TARGET_PATH/.env"
             fi
 
-            # Bersihkan file temp
             rm -rf "$TMP_DIR" 2>/dev/null || true
-
             cd "$TARGET_PATH"
 
-            # ─── Pastikan direktori storage dan cache writable ───────
             mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/backups bootstrap/cache
             chmod -R 775 storage bootstrap/cache 2>/dev/null || chmod -R 777 storage bootstrap/cache 2>/dev/null || true
 
-            # ─── MIGRATION DARI VERSI LAMA (BACKWARD COMPATIBILITY) ───────────────
             if [ -f .env ] && [ ! -f storage/installed ]; then
               echo "✅ Mendeteksi instalasi lama (.env ditemukan). Membuat flag storage/installed..."
               echo "installed_at: $(date)" > storage/installed
             fi
 
-            # ─── CEK INSTALASI (CLEAN INSTALL POLICY) ───────────────
             if [ ! -f storage/installed ]; then
               echo "⚠️ File storage/installed tidak ditemukan."
               echo "Aplikasi belum diinstall. Menyiapkan environment untuk Web Installer..."
 
-              # === FRESH INSTALL BOOTSTRAP ===
-              # 1. Buat .env dari template jika belum ada
               if [ ! -f .env ]; then
                 cp .env.example .env
                 echo "📝 File .env dibuat dari .env.example"
               fi
 
-              # 2. Generate APP_KEY agar Laravel bisa boot
               rm -f bootstrap/cache/*.php 2>/dev/null || true
               $PHP_CMD artisan key:generate --force --ansi
               echo "🔑 APP_KEY berhasil di-generate"
 
-              # 3. Set permission untuk web server
               PHP_FPM_USER=$(ps aux | grep '[p]hp-fpm.*pool' | head -1 | awk '{print $1}' 2>/dev/null || echo "www")
               sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} storage bootstrap/cache .env 2>/dev/null || \
                 sudo chown -R www:www storage bootstrap/cache .env 2>/dev/null || true
@@ -387,8 +678,6 @@ jobs:
               echo "🎉 Fresh install siap! Silakan buka $APP_URL/install"
               exit 0
             fi
-            
-            # === DARI SINI KE BAWAH HANYA DIEKSEKUSI JIKA SUDAH DIINSTALL ===
 
             # Backup database (Fail-safe, non-blocking ke storage/backups)
             BACKUP_DIR="$TARGET_PATH/storage/backups"
@@ -409,7 +698,7 @@ jobs:
               ) || true
             fi
 
-            # Pastikan kepemilikan tabel PostgreSQL selaras dengan DB_USERNAME (mencegah error Insufficient privilege)
+            # Pastikan kepemilikan tabel PostgreSQL selaras dengan DB_USERNAME
             (
               DB_DATABASE=$(grep "^DB_DATABASE=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
               DB_USERNAME=$(grep "^DB_USERNAME=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
@@ -429,28 +718,21 @@ jobs:
               fi
             ) || true
 
-            # Bersihkan cache usang untuk menghindari error 'class not found' setelah update vendor
-            echo "🧹 Membersihkan file cache usang..."
             rm -f bootstrap/cache/*.php 2>/dev/null || true
 
-            # Jalankan database migration
             echo "🗄️ Menjalankan database migration..."
             $PHP_CMD artisan migrate --force --ansi
 
-            # Backfill dan proses seluruh riwayat sitasi
             echo "Memproses ulang dan backfill riwayat sitasi..."
             $PHP_CMD artisan citations:process --force --sync --ansi || true
 
-            # Storage link
             $PHP_CMD artisan storage:link --ansi 2>/dev/null || true
 
-            # Set permissions SEBELUM cache rebuild
             chmod -R 775 storage bootstrap/cache 2>/dev/null || true
             PHP_FPM_USER=$(ps aux | grep '[p]hp-fpm.*pool' | head -1 | awk '{print $1}' 2>/dev/null || echo "www")
             sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} storage bootstrap/cache 2>/dev/null || \
               sudo chown -R www:www storage bootstrap/cache 2>/dev/null || true
 
-            # Rebuild cache dengan fallback aman
             echo "⚡ Membangun ulang cache aplikasi..."
             $PHP_CMD artisan optimize:clear --ansi || true
             $PHP_CMD artisan config:cache --ansi || ($PHP_CMD artisan config:clear --ansi && echo "⚠️ Config cache fallback to clear") || true
@@ -458,309 +740,30 @@ jobs:
             $PHP_CMD artisan view:cache --ansi || ($PHP_CMD artisan view:clear --ansi && echo "⚠️ View cache fallback to clear") || true
             $PHP_CMD artisan livewire:publish --assets --force --ansi 2>/dev/null || true
 
-            # Final permission fix
             chmod -R 775 storage bootstrap/cache 2>/dev/null || true
             sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} storage bootstrap/cache 2>/dev/null || \
               sudo chown -R www:www storage bootstrap/cache 2>/dev/null || true
 
-            # Restart services
             sudo systemctl reload php8.4-fpm 2>/dev/null || \
               sudo systemctl reload php-fpm 2>/dev/null || true
             sudo systemctl reload nginx 2>/dev/null || true
 
-            # ─── POST-DEPLOY HEALTH CHECK ─────────────────────────
             echo "🔍 Menjalankan post-deploy health check..."
-            
-            # 1. Verifikasi Vite manifest ada
             if [ ! -f "$TARGET_PATH/public/build/manifest.json" ]; then
               echo "❌ CRITICAL: public/build/manifest.json tidak ditemukan!"
               exit 1
             fi
-            
-            # 2. Verifikasi Livewire assets ter-publish (retry jika gagal)
+
             if [ ! -d "$TARGET_PATH/public/vendor/livewire" ]; then
               echo "⚠️ WARNING: Livewire assets belum ter-publish. Mencoba ulang..."
               cd "$TARGET_PATH" && $PHP_CMD artisan livewire:publish --assets --force --ansi 2>/dev/null || true
               chmod -R 775 "$TARGET_PATH/public/vendor" 2>/dev/null || true
               sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} "$TARGET_PATH/public/vendor" 2>/dev/null || true
             fi
-            
-            # 3. Verifikasi TinyMCE asset ada
-            if [ ! -f "$TARGET_PATH/public/assets/js/vendors/plugins/tinymce/tinymce.min.js" ]; then
-              echo "⚠️ WARNING: TinyMCE asset tidak ditemukan di public/assets/"
-            fi
-            
-            # 4. Asset Inventory Report
+
             echo "📋 Asset Inventory Report:"
             [ -f "$TARGET_PATH/public/build/manifest.json" ] && echo "   - Vite manifest: ✅" || echo "   - Vite manifest: ❌"
             [ -d "$TARGET_PATH/public/vendor/livewire" ] && echo "   - Livewire assets: ✅" || echo "   - Livewire assets: ❌"
-            [ -f "$TARGET_PATH/public/assets/js/vendors/plugins/tinymce/tinymce.min.js" ] && echo "   - TinyMCE: ✅" || echo "   - TinyMCE: ❌"
             [ -L "$TARGET_PATH/public/storage" ] && echo "   - Storage link: ✅" || echo "   - Storage link: ❌"
 
             echo "🎉 Deployment ke ${{ matrix.target.name }} berhasil!"
-  # ============================================================
-  # JOB 3B: DEPLOY PREVIEW
-  # Berjalan jika branch adalah staging atau dev.
-  # ============================================================
-  deploy-preview:
-    name: 🚀 Deploy ke ${{ github.ref_name }}
-    runs-on: ubuntu-latest
-    needs: build
-    if: (github.ref_name == 'staging' || github.ref_name == 'dev') && github.event_name == 'push'
-    environment:
-      name: ${{ github.ref_name == 'staging' && 'staging' || 'development' }}
-      url: ${{ github.ref_name == 'staging' && 'https://staging.ejournal.apdesyi.or.id' || 'https://dev.ejournal.apdesyi.or.id' }}
-    
-    steps:
-      - name: Tentukan variabel deployment berdasarkan branch
-        id: set-env
-        run: |
-          if [ "${{ github.ref_name }}" = "staging" ]; then
-            echo "TARGET_PATH=${{ secrets.STAGING_PATH }}" >> $GITHUB_ENV
-            echo "BRANCH_NAME=staging" >> $GITHUB_ENV
-            echo "APP_URL=https://staging.ejournal.apdesyi.or.id" >> $GITHUB_ENV
-            echo "ENV_LABEL=STAGING" >> $GITHUB_ENV
-          else
-            echo "TARGET_PATH=${{ secrets.DEV_PATH }}" >> $GITHUB_ENV
-            echo "BRANCH_NAME=dev" >> $GITHUB_ENV
-            echo "APP_URL=https://dev.ejournal.apdesyi.or.id" >> $GITHUB_ENV
-            echo "ENV_LABEL=DEVELOPMENT" >> $GITHUB_ENV
-          fi
-
-      - name: Checkout kode
-        uses: actions/checkout@v4
-
-      - name: Download build assets artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: build-assets-${{ github.sha }}
-          path: .
-
-      - name: Create deployment archive
-        run: |
-          tar -czf /tmp/deploy-${{ github.sha }}.tar.gz \
-            --exclude=node_modules \
-            --exclude=.git \
-            --exclude=.env \
-            --exclude=tests \
-            --exclude=storage \
-            --exclude=public/storage \
-            .
-          mv /tmp/deploy-${{ github.sha }}.tar.gz ./deploy.tar.gz
-
-      - name: Copy deployment archive to VPS via SCP
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SERVER_IP }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: ${{ secrets.SERVER_PORT || '22' }}
-          source: "deploy.tar.gz"
-          target: "/tmp/${{ github.sha }}-preview"
-
-      - name: Deploy ke VPS via SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SERVER_IP }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: ${{ secrets.SERVER_PORT || '22' }}
-          script: |
-            set -eo pipefail
-
-            TARGET_PATH="${{ env.TARGET_PATH }}"
-            APP_URL="${{ env.APP_URL }}"
-            TMP_DIR="/tmp/${{ github.sha }}-preview"
-            TMP_FILE="$TMP_DIR/deploy.tar.gz"
-
-            echo "🚀 Memulai deployment ke ${{ env.ENV_LABEL }}..."
-
-            # Deteksi PHP 8.4 Binary
-            PHP_CMD="php"
-            if [ -x "/www/server/php/84/bin/php" ]; then
-              PHP_CMD="/www/server/php/84/bin/php"
-            elif command -v php8.4 >/dev/null 2>&1; then
-              PHP_CMD="php8.4"
-            fi
-            echo "ℹ️ Menggunakan PHP Binary: $($PHP_CMD -v | head -n 1)"
-
-            # Buat direktori target jika belum ada
-            mkdir -p "$TARGET_PATH"
-
-            # Bebaskan file .user.ini jika dikunci atribut immutable (aaPanel)
-            if [ -f "$TARGET_PATH/public/.user.ini" ]; then
-              sudo chattr -i "$TARGET_PATH/public/.user.ini" 2>/dev/null || true
-              chmod 777 "$TARGET_PATH/public/.user.ini" 2>/dev/null || true
-              rm -f "$TARGET_PATH/public/.user.ini" 2>/dev/null || true
-            fi
-
-            # Backup file .env yang ada di VPS sebelum overwrite
-            if [ -f "$TARGET_PATH/.env" ]; then
-              cp "$TARGET_PATH/.env" "$TMP_DIR/.env.backup"
-            fi
-
-            # Ekstrak arsip ke target path
-            tar -xzf "$TMP_FILE" -C "$TARGET_PATH"
-
-            # Hapus public/robots.txt statis warisan agar route dinamis /robots.txt aktif
-            rm -f "$TARGET_PATH/public/robots.txt" 2>/dev/null || true
-
-            # Kembalikan file .env dari backup jika ada
-            if [ -f "$TMP_DIR/.env.backup" ]; then
-              mv "$TMP_DIR/.env.backup" "$TARGET_PATH/.env"
-            fi
-
-            # Bersihkan file temp
-            rm -rf "$TMP_DIR" 2>/dev/null || true
-
-            cd "$TARGET_PATH"
-
-            # ─── Pastikan direktori storage dan cache writable ───────
-            mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/backups bootstrap/cache
-            chmod -R 775 storage bootstrap/cache 2>/dev/null || chmod -R 777 storage bootstrap/cache 2>/dev/null || true
-
-            # ─── MIGRATION DARI VERSI LAMA (BACKWARD COMPATIBILITY) ───────────────
-            if [ -f .env ] && [ ! -f storage/installed ]; then
-              echo "✅ Mendeteksi instalasi lama (.env ditemukan). Membuat flag storage/installed..."
-              echo "installed_at: $(date)" > storage/installed
-            fi
-
-            # ─── CEK INSTALASI (CLEAN INSTALL POLICY) ───────────────
-            if [ ! -f storage/installed ]; then
-              echo "⚠️ File storage/installed tidak ditemukan."
-              echo "Aplikasi belum diinstall. Menyiapkan environment untuk Web Installer..."
-
-              # === FRESH INSTALL BOOTSTRAP ===
-              # 1. Buat .env dari template jika belum ada
-              if [ ! -f .env ]; then
-                cp .env.example .env
-                echo "📝 File .env dibuat dari .env.example"
-              fi
-
-              # 2. Generate APP_KEY agar Laravel bisa boot
-              rm -f bootstrap/cache/*.php 2>/dev/null || true
-              $PHP_CMD artisan key:generate --force --ansi
-              echo "🔑 APP_KEY berhasil di-generate"
-
-              # 3. Set permission untuk web server
-              PHP_FPM_USER=$(ps aux | grep '[p]hp-fpm.*pool' | head -1 | awk '{print $1}' 2>/dev/null || echo "www")
-              sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} storage bootstrap/cache .env 2>/dev/null || \
-                sudo chown -R www:www storage bootstrap/cache .env 2>/dev/null || true
-              chmod -R 775 storage bootstrap/cache 2>/dev/null || true
-
-              echo "🎉 Fresh install siap! Silakan buka $APP_URL/install"
-              exit 0
-            fi
-            
-            # === DARI SINI KE BAWAH HANYA DIEKSEKUSI JIKA SUDAH DIINSTALL ===
-
-            # Backup database SEBELUM migration (Hanya Staging, non-blocking)
-            if [ "${{ env.BRANCH_NAME }}" = "staging" ]; then
-              BACKUP_DIR="$TARGET_PATH/storage/backups"
-              mkdir -p "$BACKUP_DIR" 2>/dev/null || true
-              if command -v pg_dump >/dev/null 2>&1; then
-                (
-                  DB_HOST=$(grep "^DB_HOST=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
-                  DB_PORT=$(grep "^DB_PORT=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
-                  [ -z "$DB_PORT" ] && DB_PORT="5432"
-                  DB_DATABASE=$(grep "^DB_DATABASE=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
-                  DB_USERNAME=$(grep "^DB_USERNAME=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
-                  DB_PASSWORD=$(grep "^DB_PASSWORD=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
-                  if [ -n "$DB_DATABASE" ]; then
-                    echo "📦 Membuat backup staging database $DB_DATABASE..."
-                    PGPASSWORD="$DB_PASSWORD" pg_dump -h "${DB_HOST:-127.0.0.1}" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_DATABASE" --no-password 2>/dev/null | gzip > "$BACKUP_DIR/backup-staging-$(date +%Y%m%d-%H%M%S).sql.gz" 2>/dev/null || true
-                  fi
-                  find "$BACKUP_DIR" -name "backup-*.sql.gz" -mtime +7 -delete 2>/dev/null || true
-                ) || true
-              fi
-            fi
-
-            # Pastikan kepemilikan tabel PostgreSQL selaras dengan DB_USERNAME (mencegah error Insufficient privilege)
-            (
-              DB_DATABASE=$(grep "^DB_DATABASE=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
-              DB_USERNAME=$(grep "^DB_USERNAME=" .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r')
-              PSQL_BIN=""
-              for p in /www/server/pgsql/bin/psql /usr/lib/postgresql/*/bin/psql /usr/bin/psql /usr/local/bin/psql; do
-                if [ -x "$p" ]; then
-                  PSQL_BIN="$p"
-                  break
-                fi
-              done
-              [ -z "$PSQL_BIN" ] && command -v psql >/dev/null 2>&1 && PSQL_BIN="psql"
-
-              if [ -n "$PSQL_BIN" ] && [ -n "$DB_DATABASE" ] && [ -n "$DB_USERNAME" ]; then
-                echo "🔑 Menyelaraskan kepemilikan tabel di $DB_DATABASE ke $DB_USERNAME via $PSQL_BIN..."
-                sudo -u postgres "$PSQL_BIN" -d "$DB_DATABASE" -c "REASSIGN OWNED BY postgres TO \"$DB_USERNAME\";" 2>/dev/null || true
-                sudo -u postgres "$PSQL_BIN" -d "$DB_DATABASE" -c "DO \$\$ DECLARE r RECORD; BEGIN FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public') LOOP EXECUTE 'ALTER TABLE public.' || quote_ident(r.tablename) || ' OWNER TO ' || quote_ident('$DB_USERNAME'); END LOOP; END \$\$;" 2>/dev/null || true
-              fi
-            ) || true
-
-            # Bersihkan cache usang untuk menghindari error 'class not found' setelah update vendor
-            echo "🧹 Membersihkan file cache usang..."
-            rm -f bootstrap/cache/*.php 2>/dev/null || true
-
-            # Jalankan database migration
-            echo "🗄️ Menjalankan database migration..."
-            $PHP_CMD artisan migrate --force --ansi
-
-            # Backfill dan proses seluruh riwayat sitasi
-            echo "Memproses ulang dan backfill riwayat sitasi..."
-            $PHP_CMD artisan citations:process --force --sync --ansi || true
-
-            # Storage link
-            $PHP_CMD artisan storage:link --ansi 2>/dev/null || true
-
-            # Set permissions SEBELUM cache rebuild
-            chmod -R 775 storage bootstrap/cache 2>/dev/null || true
-            PHP_FPM_USER=$(ps aux | grep '[p]hp-fpm.*pool' | head -1 | awk '{print $1}' 2>/dev/null || echo "www")
-            sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} storage bootstrap/cache 2>/dev/null || \
-              sudo chown -R www:www storage bootstrap/cache 2>/dev/null || true
-
-            # Rebuild cache dengan fallback aman
-            echo "⚡ Membangun ulang cache aplikasi..."
-            $PHP_CMD artisan optimize:clear --ansi || true
-            $PHP_CMD artisan config:cache --ansi || ($PHP_CMD artisan config:clear --ansi && echo "⚠️ Config cache fallback to clear") || true
-            $PHP_CMD artisan route:cache --ansi || ($PHP_CMD artisan route:clear --ansi && echo "⚠️ Route cache fallback to clear") || true
-            $PHP_CMD artisan view:cache --ansi || ($PHP_CMD artisan view:clear --ansi && echo "⚠️ View cache fallback to clear") || true
-            $PHP_CMD artisan livewire:publish --assets --force --ansi 2>/dev/null || true
-
-            # Final permission fix
-            chmod -R 775 storage bootstrap/cache 2>/dev/null || true
-            sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} storage bootstrap/cache 2>/dev/null || \
-              sudo chown -R www:www storage bootstrap/cache 2>/dev/null || true
-
-            # Restart services
-            sudo systemctl reload php8.4-fpm 2>/dev/null || \
-              sudo systemctl reload php-fpm 2>/dev/null || true
-            sudo systemctl reload nginx 2>/dev/null || true
-
-            # ─── POST-DEPLOY HEALTH CHECK ─────────────────────────
-            echo "🔍 Menjalankan post-deploy health check..."
-            
-            # 1. Verifikasi Vite manifest ada
-            if [ ! -f "$TARGET_PATH/public/build/manifest.json" ]; then
-              echo "❌ CRITICAL: public/build/manifest.json tidak ditemukan!"
-              exit 1
-            fi
-            
-            # 2. Verifikasi Livewire assets ter-publish (retry jika gagal)
-            if [ ! -d "$TARGET_PATH/public/vendor/livewire" ]; then
-              echo "⚠️ WARNING: Livewire assets belum ter-publish. Mencoba ulang..."
-              cd "$TARGET_PATH" && $PHP_CMD artisan livewire:publish --assets --force --ansi 2>/dev/null || true
-              chmod -R 775 "$TARGET_PATH/public/vendor" 2>/dev/null || true
-              sudo chown -R ${PHP_FPM_USER}:${PHP_FPM_USER} "$TARGET_PATH/public/vendor" 2>/dev/null || true
-            fi
-            
-            # 3. Verifikasi TinyMCE asset ada
-            if [ ! -f "$TARGET_PATH/public/assets/js/vendors/plugins/tinymce/tinymce.min.js" ]; then
-              echo "⚠️ WARNING: TinyMCE asset tidak ditemukan di public/assets/"
-            fi
-            
-            # 4. Asset Inventory Report
-            echo "📋 Asset Inventory Report:"
-            [ -f "$TARGET_PATH/public/build/manifest.json" ] && echo "   - Vite manifest: ✅" || echo "   - Vite manifest: ❌"
-            [ -d "$TARGET_PATH/public/vendor/livewire" ] && echo "   - Livewire assets: ✅" || echo "   - Livewire assets: ❌"
-            [ -f "$TARGET_PATH/public/assets/js/vendors/plugins/tinymce/tinymce.min.js" ] && echo "   - TinyMCE: ✅" || echo "   - TinyMCE: ❌"
-            [ -L "$TARGET_PATH/public/storage" ] && echo "   - Storage link: ✅" || echo "   - Storage link: ❌"
-
-            echo "🎉 Deployment ke ${{ env.ENV_LABEL }} berhasil!"

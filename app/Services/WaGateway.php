@@ -25,6 +25,14 @@ class WaGateway
      */
     public static function send($userOrNumber, string $message, ?Journal $journal = null): bool
     {
+        // 0. Staging Safety Shield: never send live WhatsApp messages to real users in staging unless explicitly allowed
+        if (\App\Http\Middleware\StagingEnvironmentShield::isStaging() && !env('STAGING_ALLOW_LIVE_WA', false)) {
+            Log::info('[STAGING SHIELD] WhatsApp notification intercepted and skipped.', [
+                'message_length' => strlen($message),
+            ]);
+            return false;
+        }
+
         // 1. Resolve Phone Number from input
         $phone = null;
         $name = 'User';

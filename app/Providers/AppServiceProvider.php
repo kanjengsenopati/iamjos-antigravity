@@ -178,25 +178,38 @@ class AppServiceProvider extends ServiceProvider
 
         // Override Laravel mail configuration dynamically from database SystemSettings
         try {
-            $mailer = \App\Facades\Settings::system('mail_mailer');
-            if ($mailer) {
-                config(['mail.default' => $mailer]);
-                config(['mail.mailers.smtp.host' => \App\Facades\Settings::system('mail_host', config('mail.mailers.smtp.host'))]);
-                config(['mail.mailers.smtp.port' => (int) \App\Facades\Settings::system('mail_port', config('mail.mailers.smtp.port'))]);
-                config(['mail.mailers.smtp.username' => \App\Facades\Settings::system('mail_username', config('mail.mailers.smtp.username'))]);
-                config(['mail.mailers.smtp.password' => \App\Facades\Settings::system('mail_password', config('mail.mailers.smtp.password'))]);
-                
-                $encryption = \App\Facades\Settings::system('mail_encryption');
-                if ($encryption === 'ssl') {
-                    config(['mail.mailers.smtp.scheme' => 'smtps']);
-                } elseif ($encryption === 'tls') {
-                    config(['mail.mailers.smtp.scheme' => null]);
-                } else {
-                    config(['mail.mailers.smtp.scheme' => null]);
+            $isStaging = \App\Http\Middleware\StagingEnvironmentShield::isStaging();
+            $allowStagingLiveMail = (bool) env('STAGING_ALLOW_LIVE_MAIL', false);
+            $stagingMailTo = env('STAGING_MAIL_TO');
+
+            if ($isStaging && !empty($stagingMailTo)) {
+                Mail::alwaysTo($stagingMailTo);
+            }
+
+            if ($isStaging && !$allowStagingLiveMail && empty($stagingMailTo)) {
+                // Staging Safety Shield: prevent accidental live emails to real authors/reviewers
+                config(['mail.default' => 'log']);
+            } else {
+                $mailer = \App\Facades\Settings::system('mail_mailer');
+                if ($mailer) {
+                    config(['mail.default' => $mailer]);
+                    config(['mail.mailers.smtp.host' => \App\Facades\Settings::system('mail_host', config('mail.mailers.smtp.host'))]);
+                    config(['mail.mailers.smtp.port' => (int) \App\Facades\Settings::system('mail_port', config('mail.mailers.smtp.port'))]);
+                    config(['mail.mailers.smtp.username' => \App\Facades\Settings::system('mail_username', config('mail.mailers.smtp.username'))]);
+                    config(['mail.mailers.smtp.password' => \App\Facades\Settings::system('mail_password', config('mail.mailers.smtp.password'))]);
+                    
+                    $encryption = \App\Facades\Settings::system('mail_encryption');
+                    if ($encryption === 'ssl') {
+                        config(['mail.mailers.smtp.scheme' => 'smtps']);
+                    } elseif ($encryption === 'tls') {
+                        config(['mail.mailers.smtp.scheme' => null]);
+                    } else {
+                        config(['mail.mailers.smtp.scheme' => null]);
+                    }
+                    
+                    config(['mail.from.address' => \App\Facades\Settings::system('mail_from_address', config('mail.from.address'))]);
+                    config(['mail.from.name' => \App\Facades\Settings::system('mail_from_name', config('mail.from.name'))]);
                 }
-                
-                config(['mail.from.address' => \App\Facades\Settings::system('mail_from_address', config('mail.from.address'))]);
-                config(['mail.from.name' => \App\Facades\Settings::system('mail_from_name', config('mail.from.name'))]);
             }
 
             // Override dynamic queue connection from database

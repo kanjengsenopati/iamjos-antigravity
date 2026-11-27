@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
 
         $middleware->web(append: [
+            \App\Http\Middleware\StagingEnvironmentShield::class,
             \App\Http\Middleware\DetectJournalContext::class,
             \App\Http\Middleware\AcronMiddleware::class,
         ]);

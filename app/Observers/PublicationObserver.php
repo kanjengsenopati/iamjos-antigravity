@@ -70,6 +70,15 @@ class PublicationObserver
             return;
         }
 
+        // Staging Safety Shield: never overwrite live Crossref DOI URLs from staging
+        if (\App\Http\Middleware\StagingEnvironmentShield::isStaging() && !env('STAGING_ALLOW_CROSSREF_DEPOSIT', false)) {
+            \Illuminate\Support\Facades\Log::info('[STAGING SHIELD] Crossref automatic deposit skipped in staging.', [
+                'publication_id' => $publication->id,
+                'doi' => $publication->doi,
+            ]);
+            return;
+        }
+
         // Idempotency guard: jangan deposit ulang jika sudah submitted/active
         // Identik OJS yang cek status sebelum deposit
         if (in_array($publication->doi_status, ['submitted', 'active', 'marked'])) {
