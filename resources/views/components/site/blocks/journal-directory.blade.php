@@ -5,7 +5,9 @@
     $config = $block->config ?? [];
     $title = trim((string) ($config['title'] ?? '')) ?: __('Journal Directory');
     $subtitle = trim((string) ($config['subtitle'] ?? ''));
-    $layout = $config['layout'] ?? 'grid';
+    $ctaLabel = trim((string) ($config['cta_label'] ?? '')) ?: __('Browse directory');
+    $layout = $config['default_view_mode'] ?? ($config['layout'] ?? 'grid');
+    $allowViewToggle = (bool) ($config['allow_view_toggle'] ?? true);
     $columns = (int) ($config['columns'] ?? 4);
     $showSearch = $config['show_search'] ?? true;
     $showFilter = $config['show_filter'] ?? true;
@@ -18,7 +20,7 @@
     $gridColsClass = $gridColsMap[$columns] ?? 'lg:grid-cols-4';
 
     $journals = $data['journals'] ?? collect();
-    $initialViewMode = $layout === 'list' ? 'list' : 'grid';
+    $initialViewMode = in_array($layout, ['list', 'tabular'], true) ? 'list' : 'grid';
 @endphp
 
 <section class="py-12 bg-white border-b border-[#E5E5E5]"
@@ -34,7 +36,7 @@
                 @endif
             </div>
             <a href="{{ route('portal.journals') }}" class="tf-link text-[13px] font-semibold shrink-0">
-                {{ __('Browse directory') }} ({{ $journals->count() }}) &rarr;
+                {{ __($ctaLabel) }} ({{ $journals->count() }}) &rarr;
             </a>
         </div>
 
@@ -66,23 +68,27 @@
                             <option value="newest">{{ __('Newest') }}</option>
                         </select>
 
-                        {{-- Layout Toggle --}}
-                        <div class="hidden md:inline-flex items-center border border-[#DCDCDC] rounded-[3px] overflow-hidden bg-[#F4F4F4]">
-                            <button type="button"
-                                    @click="viewMode = 'grid'"
-                                    aria-label="{{ __('Grid view') }}"
-                                    :class="viewMode === 'grid' ? 'bg-[#10147E] text-white' : 'bg-white text-[#555555] hover:bg-[#F4F4F4]'"
-                                    class="px-2.5 py-2 text-xs transition-colors">
-                                <i class="fa-solid fa-grip"></i>
-                            </button>
-                            <button type="button"
-                                    @click="viewMode = 'list'"
-                                    aria-label="{{ __('List view') }}"
-                                    :class="viewMode === 'list' ? 'bg-[#10147E] text-white' : 'bg-white text-[#555555] hover:bg-[#F4F4F4]'"
-                                    class="px-2.5 py-2 text-xs transition-colors border-l border-[#DCDCDC]">
-                                <i class="fa-solid fa-list"></i>
-                            </button>
-                        </div>
+                        {{-- Layout Toggle (Grid / Tabular) --}}
+                        @if($allowViewToggle)
+                            <div class="tf-view-toggle" role="group" aria-label="{{ __('Switch view mode') }}">
+                                <button type="button"
+                                        @click="viewMode = 'grid'"
+                                        aria-label="{{ __('Grid view') }}"
+                                        :class="viewMode === 'grid' ? 'is-active' : ''"
+                                        class="tf-view-toggle-btn">
+                                    <i class="fa-solid fa-grip text-[11px]"></i>
+                                    <span>{{ __('Grid') }}</span>
+                                </button>
+                                <button type="button"
+                                        @click="viewMode = 'list'"
+                                        aria-label="{{ __('Tabular view') }}"
+                                        :class="viewMode === 'list' ? 'is-active' : ''"
+                                        class="tf-view-toggle-btn border-l border-[#DCDCDC]">
+                                    <i class="fa-solid fa-table-list text-[11px]"></i>
+                                    <span>{{ __('Tabular') }}</span>
+                                </button>
+                            </div>
+                        @endif
                     </div>
                 @endif
             </div>

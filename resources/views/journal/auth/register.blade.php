@@ -1,12 +1,12 @@
 <x-layouts.public :journal="$journal" title="{{ __('Register') }} | {{ $journal->name }}">
     <div class="max-w-3xl mx-auto" x-data="registerForm()">
 
-        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="tf-card overflow-hidden">
             <div class="p-6 lg:p-8">
 
                 <div class="text-center mb-8">
-                    <h1 class="text-2xl font-bold text-slate-900">{{ __('Create Account') }}</h1>
-                    <p class="text-slate-600 mt-2">{{ __('Join') }} <span class="font-semibold">{{ $journal->name }}</span> {{ __('to submit articles and manage your publications.') }}</p>
+                    <h1 class="tf-h1 tf-serif">{{ __('Create Account') }}</h1>
+                    <p class="text-[#555555] text-sm mt-2">{{ __('Join') }} <span class="font-semibold text-[#222222]">{{ $journal->name }}</span> {{ __('to submit articles and manage your publications.') }}</p>
                 </div>
 
                 <!-- Alert Messages -->

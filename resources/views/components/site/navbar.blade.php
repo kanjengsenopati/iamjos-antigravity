@@ -44,11 +44,23 @@
     $registerUrl = $journal ? route('journal.register', $journal->slug) : route('register');
     $submitUrl = $journal ? route('journal.submissions.create', $journal->slug) : route('portal.journals');
     $resolvedPageTitle = trim((string) ($pageTitle ?? ''));
+
+    $publicTheme = \App\Support\PublicThemeConfig::resolve();
+    $headerTheme = $publicTheme['header_theme'];
+    $showBreadcrumbBar = $showBreadcrumb && $publicTheme['show_header_breadcrumb'];
+    $showLanguageSwitcher = $publicTheme['show_header_language'];
+    $headerThemeClasses = match ($headerTheme) {
+        'navy'   => 'bg-[#12355b] text-white border-[#0f2d4d]',
+        'dark'   => 'bg-[#1E1E1E] text-white border-[#333333]',
+        'accent' => 'text-white border-black/15',
+        default  => 'bg-white text-[#222222] border-[#DCDCDC]',
+    };
+    $headerInlineStyle = $headerTheme === 'accent' ? 'background-color: var(--tf-primary, #12355b);' : '';
 @endphp
 
 <div x-data="{ mobileMenuOpen: false }">
-    {{-- LAYER 1: MAIN TOP BAR (White #FFFFFF) --}}
-    <header class="bg-white border-b border-[#DCDCDC] sticky top-0 z-50">
+    {{-- LAYER 1: MAIN TOP BAR (Dynamic Header Theme Style) --}}
+    <header data-header-theme="{{ $headerTheme }}" class="tf-portal-header border-b sticky top-0 z-50 transition-colors {{ $headerThemeClasses }}" @if($headerInlineStyle) style="{{ $headerInlineStyle }}" @endif>
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
 
             {{-- Left: Brand Logo + Primary Navigation --}}
@@ -233,17 +245,21 @@
             {{-- Right: Locale Switcher + Auth / User Actions + Mobile Toggle --}}
             <div class="flex items-center gap-3 shrink-0">
                 {{-- Language Switcher (EN | ID) --}}
-                <div class="hidden sm:inline-flex items-center border border-[#DCDCDC] rounded-[3px] text-[11px] font-bold overflow-hidden">
-                    <a href="{{ route('locale.switch', 'en') }}"
-                        class="px-2 py-1 transition-colors {{ !$isIndonesian ? 'bg-[#10147E] text-white' : 'bg-white text-[#555555] hover:bg-[#F4F4F4]' }}">
-                        EN
-                    </a>
-                    <span class="w-px h-4 bg-[#DCDCDC]" aria-hidden="true"></span>
-                    <a href="{{ route('locale.switch', 'id') }}"
-                        class="px-2 py-1 transition-colors {{ $isIndonesian ? 'bg-[#10147E] text-white' : 'bg-white text-[#555555] hover:bg-[#F4F4F4]' }}">
-                        ID
-                    </a>
-                </div>
+                @if ($showLanguageSwitcher)
+                    <div class="hidden sm:inline-flex items-center border border-[#DCDCDC] rounded-[3px] text-[11px] font-bold overflow-hidden">
+                        <a href="{{ route('locale.switch', 'en') }}"
+                            class="px-2 py-1 transition-colors {{ !$isIndonesian ? 'text-white' : 'bg-white text-[#555555] hover:bg-[#F4F4F4]' }}"
+                            @if(!$isIndonesian) style="background-color: var(--tf-primary, #12355b);" @endif>
+                            EN
+                        </a>
+                        <span class="w-px h-4 bg-[#DCDCDC]" aria-hidden="true"></span>
+                        <a href="{{ route('locale.switch', 'id') }}"
+                            class="px-2 py-1 transition-colors {{ $isIndonesian ? 'text-white' : 'bg-white text-[#555555] hover:bg-[#F4F4F4]' }}"
+                            @if($isIndonesian) style="background-color: var(--tf-primary, #12355b);" @endif>
+                            ID
+                        </a>
+                    </div>
+                @endif
 
                 @auth
                     {{-- Authenticated User Menu --}}
@@ -439,9 +455,9 @@
         </div>
     </div>
 
-    {{-- LAYER 2: DEEP NAVY BREADCRUMB BAR (#10147E) --}}
-    @if ($showBreadcrumb)
-        <nav aria-label="{{ __('Breadcrumb') }}" class="tf-breadcrumb-bar bg-[#10147E] text-white text-xs border-b border-black/15 min-h-[38px] flex items-center">
+    {{-- LAYER 2: BREADCRUMB BAR (Dynamic Theme Color & Visibility) --}}
+    @if ($showBreadcrumbBar)
+        <nav aria-label="{{ __('Breadcrumb') }}" class="tf-breadcrumb-bar text-white text-xs border-b border-black/15 min-h-[38px] flex items-center" style="background-color: var(--tf-primary, #12355b);">
             <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-2">
                 <ol class="flex flex-wrap items-center gap-1.5 leading-tight">
                     <li>

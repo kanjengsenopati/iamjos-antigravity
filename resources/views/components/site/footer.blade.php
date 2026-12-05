@@ -14,9 +14,25 @@
     $footerMenuItems = $footerMenu ?? collect();
     $activeLocale = $currentLocale ?? session('app_locale', app()->getLocale());
     $isIndonesian = in_array($activeLocale, ['id', 'id_ID'], true);
+    $publicTheme = \App\Support\PublicThemeConfig::resolve();
+    $footerTheme = $publicTheme['footer_theme'];
+    $showFooterColumns = $publicTheme['show_footer_columns'];
+    $footerThemeClasses = match ($footerTheme) {
+        'navy'   => 'bg-[#12355b] text-[#E2E8F0] border-[#0f2d4d]',
+        'light'  => 'bg-[#F4F4F4] text-[#333333] border-[#DCDCDC]',
+        'accent' => 'text-white border-black/15',
+        default  => 'bg-[#1E1E1E] text-[#CCCCCC] border-[#333333]',
+    };
+    $footerInlineStyle = $footerTheme === 'accent' ? 'background-color: var(--tf-primary, #12355b);' : '';
+    $footerBottomClasses = match ($footerTheme) {
+        'navy'   => 'bg-[#0f2d4d] border-[#1d4673] text-[#CBD5E1]',
+        'light'  => 'bg-[#EAEAEA] border-[#DCDCDC] text-[#555555]',
+        'accent' => 'bg-black/20 border-white/15 text-white/85',
+        default  => 'bg-[#161616] border-[#2E2E2E] text-[#999999]',
+    };
 @endphp
 
-<footer class="bg-[#1E1E1E] text-[#CCCCCC] border-t border-[#333333]">
+<footer data-footer-theme="{{ $footerTheme }}" class="tf-portal-footer border-t {{ $footerThemeClasses }}" @if($footerInlineStyle) style="{{ $footerInlineStyle }}" @endif>
 
     {{-- OPTIONAL CUSTOM FOOTER CONTENT --}}
     @if($footer)
@@ -28,6 +44,7 @@
     @endif
 
     {{-- MULTI-COLUMN EDITORIAL GRID --}}
+    @if($showFooterColumns)
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
 
@@ -166,10 +183,11 @@
 
         </div>
     </div>
+    @endif
 
     {{-- BOTTOM BAR: COPYRIGHT --}}
-    <div class="bg-[#161616] py-4 border-t border-[#2E2E2E]">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-[#999999]">
+    <div class="py-4 border-t {{ $footerBottomClasses }}">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs">
             <div>
                 &copy; {{ date('Y') }}
                 @if($siteTitle)

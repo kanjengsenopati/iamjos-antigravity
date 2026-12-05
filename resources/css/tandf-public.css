@@ -92,6 +92,78 @@
     box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
 }
 
+/* Dynamic Header Theme Contrast Overrides (navy / dark / accent) */
+.tf-public .tf-portal-header[data-header-theme="navy"] > div a:not([class*="bg-white"]),
+.tf-public .tf-portal-header[data-header-theme="dark"] > div a:not([class*="bg-white"]),
+.tf-public .tf-portal-header[data-header-theme="accent"] > div a:not([class*="bg-white"]),
+.tf-public .tf-portal-header[data-header-theme="navy"] > div button,
+.tf-public .tf-portal-header[data-header-theme="dark"] > div button,
+.tf-public .tf-portal-header[data-header-theme="accent"] > div button,
+.tf-public .tf-portal-header[data-header-theme="navy"] > div span,
+.tf-public .tf-portal-header[data-header-theme="dark"] > div span,
+.tf-public .tf-portal-header[data-header-theme="accent"] > div span {
+    color: #FFFFFF;
+}
+
+.tf-public .tf-portal-header[data-header-theme="navy"] [x-show] a,
+.tf-public .tf-portal-header[data-header-theme="dark"] [x-show] a,
+.tf-public .tf-portal-header[data-header-theme="accent"] [x-show] a,
+.tf-public .tf-portal-header[data-header-theme="navy"] [x-show] button,
+.tf-public .tf-portal-header[data-header-theme="dark"] [x-show] button,
+.tf-public .tf-portal-header[data-header-theme="accent"] [x-show] button,
+.tf-public .tf-portal-header[data-header-theme="navy"] [x-show] span,
+.tf-public .tf-portal-header[data-header-theme="dark"] [x-show] span,
+.tf-public .tf-portal-header[data-header-theme="accent"] [x-show] span {
+    color: #222222;
+}
+
+/* Dynamic Footer Light Theme Contrast Overrides */
+.tf-public .tf-portal-footer[data-footer-theme="light"] h3,
+.tf-public .tf-portal-footer[data-footer-theme="light"] strong,
+.tf-public .tf-portal-footer[data-footer-theme="light"] span.text-white {
+    color: #16202e;
+}
+
+.tf-public .tf-portal-footer[data-footer-theme="light"] a {
+    color: #333333;
+}
+
+.tf-public .tf-portal-footer[data-footer-theme="light"] a:hover {
+    color: var(--tf-primary, #12355b);
+}
+
+.tf-public .tf-portal-footer[data-footer-theme="light"] p {
+    color: #555555;
+}
+
+/* Public Grid / Tabular Toggle Group */
+.tf-public .tf-view-toggle {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--tf-border);
+    border-radius: 3px;
+    overflow: hidden;
+    background-color: #FFFFFF;
+}
+
+.tf-public .tf-view-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.3125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--tf-muted);
+    background-color: #FFFFFF;
+    transition: background-color 140ms ease, color 140ms ease;
+    cursor: pointer;
+}
+
+.tf-public .tf-view-toggle-btn.is-active {
+    background-color: var(--tf-primary, #12355b);
+    color: #FFFFFF;
+}
+
 /* Typography Headings */
 .tf-public .tf-h1 {
     font-size: 1.75rem;

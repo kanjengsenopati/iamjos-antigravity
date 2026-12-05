@@ -33,6 +33,8 @@
                             </div>
 
                             <div class="flex items-center gap-3">
+                                <input type="hidden" name="is_active_submitted" value="1">
+                                <input type="hidden" name="is_active" value="0">
                                 <input type="checkbox" name="is_active" value="1"
                                     {{ $block->is_active ? 'checked' : '' }} id="is_active"
                                     class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
@@ -49,6 +51,25 @@
                             {{-- Hero Search Block --}}
                             @case('hero_search')
                                 <div class="space-y-4">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Gaya Visual Hero' : 'Hero Visual Style' }}</label>
+                                            <select name="config[hero_style]" class="w-full rounded-lg border-gray-300">
+                                                <option value="navy-grid" {{ $block->getConfig('hero_style', 'navy-grid') === 'navy-grid' ? 'selected' : '' }}>
+                                                    {{ $isId ? 'Dark Navy Dot-Grid + Aksen Emas (Default)' : 'Dark Navy Dot-Grid + Gold Accent (Default)' }}
+                                                </option>
+                                                <option value="editorial-light" {{ $block->getConfig('hero_style') === 'editorial-light' ? 'selected' : '' }}>
+                                                    {{ $isId ? 'Editorial Crisp Light (#F4F4F4)' : 'Editorial Crisp Light (#F4F4F4)' }}
+                                                </option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Teks Eyebrow (Opsional)' : 'Eyebrow Text (Optional)' }}</label>
+                                            <input type="text" name="config[eyebrow]" value="{{ $block->getConfig('eyebrow') }}"
+                                                placeholder="{{ \App\Facades\Settings::site('site_title', config('app.name')) }}"
+                                                class="w-full rounded-lg border-gray-300">
+                                        </div>
+                                    </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">Headline</label>
                                         <input type="text" name="config[headline]" value="{{ $block->getConfig('headline') }}"
@@ -60,11 +81,42 @@
                                             value="{{ $block->getConfig('subheadline') }}"
                                             class="w-full rounded-lg border-gray-300">
                                     </div>
-                                    <div class="flex items-center gap-3">
-                                        <input type="checkbox" name="config[show_popular_topics]" value="1"
-                                            {{ $block->getConfig('show_popular_topics', true) ? 'checked' : '' }}
-                                            class="rounded border-gray-300 text-blue-600">
-                                        <label class="text-sm text-gray-700">{{ $isId ? 'Tampilkan Topik Populer' : 'Show Popular Topics' }}</label>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Placeholder Pencarian' : 'Search Placeholder' }}</label>
+                                            <input type="text" name="config[search_placeholder]"
+                                                value="{{ $block->getConfig('search_placeholder', 'Enter keywords, authors, DOI, or journal titles...') }}"
+                                                class="w-full rounded-lg border-gray-300">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Label Tombol Pencarian (CTA)' : 'Search Button Label (CTA)' }}</label>
+                                            <input type="text" name="config[cta_label]"
+                                                value="{{ $block->getConfig('cta_label', 'Search') }}"
+                                                class="w-full rounded-lg border-gray-300">
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-6 pt-2">
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_search_bar]" value="0">
+                                            <input type="checkbox" name="config[show_search_bar]" value="1"
+                                                {{ $block->getConfig('show_search_bar', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">{{ $isId ? 'Tampilkan Kotak Pencarian' : 'Show Search Bar' }}</span>
+                                        </label>
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_quick_links]" value="0">
+                                            <input type="checkbox" name="config[show_quick_links]" value="1"
+                                                {{ $block->getConfig('show_quick_links', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">{{ $isId ? 'Tampilkan Tautan Cepat' : 'Show Quick Links' }}</span>
+                                        </label>
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_popular_topics]" value="0">
+                                            <input type="checkbox" name="config[show_popular_topics]" value="1"
+                                                {{ $block->getConfig('show_popular_topics', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">{{ $isId ? 'Tampilkan Topik Populer' : 'Show Popular Topics' }}</span>
+                                        </label>
                                     </div>
 
                                     <hr class="border-gray-100 my-4">
@@ -73,8 +125,9 @@
                                     <div>
                                         <h3 class="text-sm font-medium text-gray-900 mb-3">{{ $isId ? 'Bukti Sosial (Avatar & Bintang)' : 'Social Proof (Avatars & Stars)' }}</h3>
                                         <div class="flex items-center gap-3 mb-4">
+                                            <input type="hidden" name="config[show_social_proof]" value="0">
                                             <input type="checkbox" name="config[show_social_proof]" value="1"
-                                                {{ $block->getConfig('show_social_proof', true) ? 'checked' : '' }}
+                                                {{ $block->getConfig('show_social_proof', false) ? 'checked' : '' }}
                                                 class="rounded border-gray-300 text-blue-600">
                                             <label class="text-sm text-gray-700">{{ $isId ? 'Tampilkan Bagian Bukti Sosial' : 'Show Social Proof Section' }}</label>
                                         </div>
@@ -124,48 +177,93 @@
                                 </div>
                             @break
 
-                            {{-- Featured Journals Block --}}
+                            {{-- Featured Journals & Journal Directory Block --}}
                             @case('featured_journals')
+                            @case('journal_directory')
                                 <div class="space-y-4">
-                                    <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Judul Bagian' : 'Section Title' }}</label>
-                                        <input type="text" name="config[title]"
-                                            value="{{ $block->getConfig('title', 'Featured Journals') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Judul Bagian' : 'Section Title' }}</label>
+                                            <input type="text" name="config[title]"
+                                                value="{{ $block->getConfig('title', $block->key === 'journal_directory' ? 'Journal Directory' : 'Featured Journals') }}"
+                                                class="w-full rounded-lg border-gray-300">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Label Tautan CTA' : 'CTA Link Label' }}</label>
+                                            <input type="text" name="config[cta_label]"
+                                                value="{{ $block->getConfig('cta_label', 'View all journals') }}"
+                                                class="w-full rounded-lg border-gray-300">
+                                        </div>
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Subjudul' : 'Subtitle' }}</label>
                                         <input type="text" name="config[subtitle]" value="{{ $block->getConfig('subtitle') }}"
                                             class="w-full rounded-lg border-gray-300">
                                     </div>
-                                    <div class="grid grid-cols-2 gap-4">
+                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         <div>
-                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Tata Letak' : 'Layout' }}</label>
-                                            <select name="config[layout]" class="w-full rounded-lg border-gray-300">
-                                                <option value="grid"
-                                                    {{ $block->getConfig('layout') === 'grid' ? 'selected' : '' }}>Grid</option>
-                                                <option value="carousel"
-                                                    {{ $block->getConfig('layout') === 'carousel' ? 'selected' : '' }}>Carousel
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Mode Tampilan Default' : 'Default View Mode' }}</label>
+                                            <select name="config[default_view_mode]" class="w-full rounded-lg border-gray-300">
+                                                <option value="grid" {{ $block->getConfig('default_view_mode', 'grid') === 'grid' ? 'selected' : '' }}>
+                                                    {{ $isId ? 'Grid (Kartu)' : 'Grid (Cards)' }}
                                                 </option>
-                                                <option value="list"
-                                                    {{ $block->getConfig('layout') === 'list' ? 'selected' : '' }}>List</option>
+                                                <option value="tabular" {{ $block->getConfig('default_view_mode') === 'tabular' ? 'selected' : '' }}>
+                                                    {{ $isId ? 'Tabular (Tabel)' : 'Tabular (Table)' }}
+                                                </option>
                                             </select>
                                         </div>
                                         <div>
-                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Kolom' : 'Columns' }}</label>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Kolom (Mode Grid)' : 'Columns (Grid Mode)' }}</label>
                                             <select name="config[columns]" class="w-full rounded-lg border-gray-300">
-                                                @for ($i = 2; $i <= 6; $i++)
-                                                    <option value="{{ $i }}"
-                                                        {{ $block->getConfig('columns', 4) == $i ? 'selected' : '' }}>
-                                                        {{ $i }}</option>
-                                                @endfor
+                                                @foreach ([2, 3, 4] as $i)
+                                                    <option value="{{ $i }}" {{ (int) $block->getConfig('columns', 4) === $i ? 'selected' : '' }}>
+                                                        {{ $i }} {{ $isId ? 'Kolom' : 'Columns' }}
+                                                    </option>
+                                                @endforeach
                                             </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Jumlah Jurnal Maksimum' : 'Max Journals to Show' }}</label>
+                                            <input type="number" name="config[limit]" value="{{ $block->getConfig('limit', 8) }}"
+                                                min="1" max="50" class="w-full rounded-lg border-gray-300">
                                         </div>
                                     </div>
-                                    <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Jumlah Jurnal Maksimum untuk Ditampilkan' : 'Max Journals to Show' }}</label>
-                                        <input type="number" name="config[limit]" value="{{ $block->getConfig('limit', 8) }}"
-                                            min="1" max="20" class="w-full rounded-lg border-gray-300">
+                                    <div class="flex flex-wrap items-center gap-5 pt-2">
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[allow_view_toggle]" value="0">
+                                            <input type="checkbox" name="config[allow_view_toggle]" value="1"
+                                                {{ $block->getConfig('allow_view_toggle', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">{{ $isId ? 'Izinkan Pengunjung Toggle Grid/Tabular' : 'Allow Visitors to Toggle Grid/Tabular' }}</span>
+                                        </label>
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_oa_badge]" value="0">
+                                            <input type="checkbox" name="config[show_oa_badge]" value="1"
+                                                {{ $block->getConfig('show_oa_badge', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">{{ $isId ? 'Badge Open Access' : 'Open Access Badge' }}</span>
+                                        </label>
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_description]" value="0">
+                                            <input type="checkbox" name="config[show_description]" value="1"
+                                                {{ $block->getConfig('show_description', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">{{ $isId ? 'Deskripsi Singkat' : 'Short Description' }}</span>
+                                        </label>
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_issn]" value="0">
+                                            <input type="checkbox" name="config[show_issn]" value="1"
+                                                {{ $block->getConfig('show_issn', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">ISSN</span>
+                                        </label>
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_stats]" value="0">
+                                            <input type="checkbox" name="config[show_stats]" value="1"
+                                                {{ $block->getConfig('show_stats', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">{{ $isId ? 'Statistik Issue/Artikel' : 'Issues/Articles Stats' }}</span>
+                                        </label>
                                     </div>
                                 </div>
                             @break
@@ -239,11 +337,19 @@
                             {{-- Latest Articles Block --}}
                             @case('latest_articles')
                                 <div class="space-y-4">
-                                    <div>
-                                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Judul Bagian' : 'Section Title' }}</label>
-                                        <input type="text" name="config[title]"
-                                            value="{{ $block->getConfig('title', 'Latest Publications') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Judul Bagian' : 'Section Title' }}</label>
+                                            <input type="text" name="config[title]"
+                                                value="{{ $block->getConfig('title', 'Latest Publications') }}"
+                                                class="w-full rounded-lg border-gray-300">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Label Tautan CTA' : 'CTA Link Label' }}</label>
+                                            <input type="text" name="config[cta_label]"
+                                                value="{{ $block->getConfig('cta_label', 'View all articles') }}"
+                                                class="w-full rounded-lg border-gray-300">
+                                        </div>
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Subjudul' : 'Subtitle' }}</label>
@@ -251,44 +357,84 @@
                                             value="{{ $block->getConfig('subtitle') }}"
                                             class="w-full rounded-lg border-gray-300">
                                     </div>
-                                    <div class="grid grid-cols-2 gap-4">
+                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         <div>
-                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Tata Letak' : 'Layout' }}</label>
-                                            <select name="config[layout]" class="w-full rounded-lg border-gray-300">
-                                                <option value="cards"
-                                                    {{ $block->getConfig('layout') === 'cards' ? 'selected' : '' }}>Cards</option>
-                                                <option value="list"
-                                                    {{ $block->getConfig('layout') === 'list' ? 'selected' : '' }}>List</option>
-                                                <option value="masonry"
-                                                    {{ $block->getConfig('layout') === 'masonry' ? 'selected' : '' }}>Masonry
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Mode Tampilan Default' : 'Default View Mode' }}</label>
+                                            <select name="config[default_view_mode]" class="w-full rounded-lg border-gray-300">
+                                                <option value="grid" {{ $block->getConfig('default_view_mode', 'grid') === 'grid' ? 'selected' : '' }}>
+                                                    {{ $isId ? 'Grid (Kartu)' : 'Grid (Cards)' }}
                                                 </option>
+                                                <option value="tabular" {{ $block->getConfig('default_view_mode') === 'tabular' ? 'selected' : '' }}>
+                                                    {{ $isId ? 'Tabular (Tabel)' : 'Tabular (Table)' }}
+                                                </option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Kolom (Mode Grid)' : 'Columns (Grid Mode)' }}</label>
+                                            <select name="config[columns]" class="w-full rounded-lg border-gray-300">
+                                                @foreach ([2, 3, 4] as $i)
+                                                    <option value="{{ $i }}" {{ (int) $block->getConfig('columns', 3) === $i ? 'selected' : '' }}>
+                                                        {{ $i }} {{ $isId ? 'Kolom' : 'Columns' }}
+                                                    </option>
+                                                @endforeach
                                             </select>
                                         </div>
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Artikel untuk Ditampilkan' : 'Articles to Show' }}</label>
                                             <input type="number" name="config[limit]"
-                                                value="{{ $block->getConfig('limit', 6) }}" min="1" max="20"
+                                                value="{{ $block->getConfig('limit', 6) }}" min="1" max="30"
                                                 class="w-full rounded-lg border-gray-300">
                                         </div>
                                     </div>
-                                    <div class="flex items-center gap-6">
+                                    <div class="flex flex-wrap items-center gap-5 pt-2">
                                         <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[allow_view_toggle]" value="0">
+                                            <input type="checkbox" name="config[allow_view_toggle]" value="1"
+                                                {{ $block->getConfig('allow_view_toggle', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">{{ $isId ? 'Izinkan Pengunjung Toggle Grid/Tabular' : 'Allow Visitors to Toggle Grid/Tabular' }}</span>
+                                        </label>
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_oa_badge]" value="0">
+                                            <input type="checkbox" name="config[show_oa_badge]" value="1"
+                                                {{ $block->getConfig('show_oa_badge', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">{{ $isId ? 'Badge Open Access' : 'Open Access Badge' }}</span>
+                                        </label>
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_abstract]" value="0">
                                             <input type="checkbox" name="config[show_abstract]" value="1"
                                                 {{ $block->getConfig('show_abstract', true) ? 'checked' : '' }}
                                                 class="rounded border-gray-300 text-blue-600">
                                             <span class="text-sm text-gray-700">{{ $isId ? 'Tampilkan Abstrak' : 'Show Abstract' }}</span>
                                         </label>
                                         <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_authors]" value="0">
                                             <input type="checkbox" name="config[show_authors]" value="1"
                                                 {{ $block->getConfig('show_authors', true) ? 'checked' : '' }}
                                                 class="rounded border-gray-300 text-blue-600">
                                             <span class="text-sm text-gray-700">{{ $isId ? 'Tampilkan Penulis' : 'Show Authors' }}</span>
                                         </label>
                                         <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_journal]" value="0">
                                             <input type="checkbox" name="config[show_journal]" value="1"
                                                 {{ $block->getConfig('show_journal', true) ? 'checked' : '' }}
                                                 class="rounded border-gray-300 text-blue-600">
                                             <span class="text-sm text-gray-700">{{ $isId ? 'Tampilkan Jurnal' : 'Show Journal' }}</span>
+                                        </label>
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_doi]" value="0">
+                                            <input type="checkbox" name="config[show_doi]" value="1"
+                                                {{ $block->getConfig('show_doi', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">DOI</span>
+                                        </label>
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="config[show_date]" value="0">
+                                            <input type="checkbox" name="config[show_date]" value="1"
+                                                {{ $block->getConfig('show_date', true) ? 'checked' : '' }}
+                                                class="rounded border-gray-300 text-blue-600">
+                                            <span class="text-sm text-gray-700">{{ $isId ? 'Tanggal Publikasi' : 'Published Date' }}</span>
                                         </label>
                                     </div>
                                 </div>

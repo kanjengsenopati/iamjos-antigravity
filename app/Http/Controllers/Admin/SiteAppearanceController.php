@@ -94,14 +94,29 @@ class SiteAppearanceController extends Controller
     {
         $request->validate([
             'title' => 'nullable|string|max:255',
+            'is_active' => 'nullable|boolean',
             'config' => 'nullable|array',
         ]);
 
         $block->title = $request->input('title', $block->title);
+        if ($request->has('is_active_submitted')) {
+            $block->is_active = $request->boolean('is_active');
+        }
 
-        // Merge new config with existing
+        // Merge new config with existing, normalizing boolean-like strings ('0'/'1')
         $existingConfig = $block->config ?? [];
         $newConfig = $request->input('config', []);
+        $booleanKeys = [
+            'show_popular_topics', 'show_social_proof', 'show_search_bar', 'show_quick_links',
+            'show_stats', 'show_oa_badge', 'show_description', 'show_issn', 'allow_view_toggle',
+            'show_abstract', 'show_authors', 'show_journal', 'show_doi', 'show_date',
+            'show_animation', 'show_search', 'show_filter',
+        ];
+        foreach ($booleanKeys as $bKey) {
+            if (array_key_exists($bKey, $newConfig)) {
+                $newConfig[$bKey] = filter_var($newConfig[$bKey], FILTER_VALIDATE_BOOLEAN);
+            }
+        }
         $block->config = array_merge($existingConfig, $newConfig);
 
         // Handle file uploads in config
@@ -122,6 +137,7 @@ class SiteAppearanceController extends Controller
         }
 
         $block->save();
+        SiteContentBlock::clearCache();
 
         if ($request->wantsJson()) {
             return response()->json(['success' => true, 'message' => 'Block updated successfully']);

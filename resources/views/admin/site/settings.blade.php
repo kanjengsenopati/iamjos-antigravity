@@ -4,29 +4,42 @@
 
 @section('content')
     <!-- Header -->
-    <div class="mb-8">
-        <h1 class="text-2xl font-bold text-gray-900">{{ $isId ? 'Pengaturan Situs' : 'Site Settings' }}</h1>
-        <p class="mt-1 text-gray-500">{{ $isId ? 'Konfigurasi pengaturan global untuk instalasi IAMJOS Anda.' : 'Configure global settings for your IAMJOS installation.' }}</p>
+    <div class="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-gray-900">{{ $isId ? 'Pengaturan Situs' : 'Site Settings' }}</h1>
+            <p class="mt-1 text-gray-500">{{ $isId ? 'Konfigurasi pengaturan global, tipografi, dan tema header/footer untuk instalasi IAMJOS Anda.' : 'Configure global settings, typography, and header/footer theme styles for your IAMJOS installation.' }}</p>
+        </div>
+        <a href="{{ route('admin.site.appearance.index') }}"
+           class="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors shrink-0">
+            <i class="fa-solid fa-layer-group text-indigo-600"></i>
+            {{ $isId ? 'Kelola Seksi Portal (Site Appearance)' : 'Manage Portal Sections (Site Appearance)' }}
+        </a>
     </div>
 
     <div class="max-w-7xl mx-auto">
         <!-- Settings Form -->
-        <div x-data="{ activeTab: 'general' }">
+        <div x-data="{ activeTab: new URLSearchParams(window.location.search).get('tab') || 'general' }">
             <!-- Tabs Navigation -->
-            <div class="mb-6 flex space-x-2 border-b border-gray-200">
-                <button @click="activeTab = 'general'"
+            <div class="mb-6 flex flex-wrap gap-2 border-b border-gray-200">
+                <button type="button" @click="activeTab = 'general'"
                     :class="{ 'border-indigo-500 text-indigo-600': activeTab === 'general', 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': activeTab !== 'general' }"
-                    class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors cursor-pointer">
+                    class="whitespace-nowrap py-4 px-2 border-b-2 font-medium text-sm transition-colors cursor-pointer">
                     {{ $isId ? 'Pengaturan Umum' : 'General Settings' }}
                 </button>
-                <button @click="activeTab = 'whatsapp'"
+                <button type="button" @click="activeTab = 'theme'"
+                    :class="{ 'border-indigo-500 text-indigo-600': activeTab === 'theme', 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': activeTab !== 'theme' }"
+                    class="whitespace-nowrap py-4 px-2 border-b-2 font-medium text-sm transition-colors cursor-pointer inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-palette text-xs"></i>
+                    {{ $isId ? 'Tema & Tipografi' : 'Theme & Typography' }}
+                </button>
+                <button type="button" @click="activeTab = 'whatsapp'"
                     :class="{ 'border-indigo-500 text-indigo-600': activeTab === 'whatsapp', 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': activeTab !== 'whatsapp' }"
-                    class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors cursor-pointer">
+                    class="whitespace-nowrap py-4 px-2 border-b-2 font-medium text-sm transition-colors cursor-pointer">
                     WhatsApp Gateway
                 </button>
-                <button @click="activeTab = 'recaptcha'"
+                <button type="button" @click="activeTab = 'recaptcha'"
                     :class="{ 'border-indigo-500 text-indigo-600': activeTab === 'recaptcha', 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': activeTab !== 'recaptcha' }"
-                    class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors cursor-pointer">
+                    class="whitespace-nowrap py-4 px-2 border-b-2 font-medium text-sm transition-colors cursor-pointer">
                     Google reCAPTCHA
                 </button>
             </div>
@@ -34,6 +47,7 @@
             <form action="{{ route('admin.site.settings.update') }}" method="POST"
                 class="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
                 @csrf
+                <input type="hidden" name="theme_settings_submitted" value="1">
 
                  <!-- General Tab -->
                 <div x-show="activeTab === 'general'" class="animate-fade-in">
@@ -125,6 +139,147 @@
                                 </label>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Theme & Typography Tab -->
+                <div x-show="activeTab === 'theme'" class="p-6 space-y-8 animate-fade-in-up" style="display: none;">
+                    @php
+                        $themePresets = $typographyPresets ?? \App\Support\PublicThemeConfig::typographyPresets();
+                        $hdrThemes = $headerThemes ?? \App\Support\PublicThemeConfig::headerThemes();
+                        $ftrThemes = $footerThemes ?? \App\Support\PublicThemeConfig::footerThemes();
+                        $currentTheme = \App\Support\PublicThemeConfig::resolve();
+                    @endphp
+
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-indigo-50/70 border border-indigo-100 rounded-xl">
+                        <div>
+                            <h2 class="text-sm font-bold text-indigo-900">{{ $isId ? 'Tema Global Portal, Jurnal Publik, & Halaman Auth' : 'Global Theme for Portal, Public Journals & Auth Pages' }}</h2>
+                            <p class="text-xs text-indigo-700 mt-0.5">{{ $isId ? 'Berlaku konsisten pada Portal Utama, Halaman Publik Jurnal, serta Form Login, Register, dan Lupa Password.' : 'Applied consistently across Portal Home, Public Journal layouts, and Login, Register & Forgot Password pages.' }}</p>
+                        </div>
+                        <a href="{{ route('admin.site.appearance.index') }}" class="text-xs font-semibold text-indigo-700 hover:text-indigo-900 underline shrink-0">
+                            {{ $isId ? 'Atur Hero, Jurnal & Latest Publications →' : 'Configure Hero, Journals & Latest Publications →' }}
+                        </a>
+                    </div>
+
+                    {{-- Typography Preset --}}
+                    <div>
+                        <label for="public_typography_preset" class="block text-sm font-semibold text-gray-800 mb-2">
+                            {{ $isId ? 'Preset Tipografi Publik' : 'Public Typography Preset' }}
+                        </label>
+                        <select id="public_typography_preset" name="public_typography_preset"
+                            class="w-full md:w-2/3 px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            @foreach($themePresets as $key => $preset)
+                                <option value="{{ $key }}" {{ old('public_typography_preset', $currentTheme['typography_preset']) === $key ? 'selected' : '' }}>
+                                    {{ $preset['label'] }} — {{ $preset['description'] }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1.5 text-xs text-gray-500">{{ $isId ? 'Mengatur pasangan font Sans-Serif (UI/body) dan Serif (heading/editorial) di seluruh halaman publik & auth.' : 'Controls the Sans-Serif (UI/body) and Serif (headings/editorial) font pairing across public & auth pages.' }}</p>
+                    </div>
+
+                    {{-- Header & Footer Theme Style --}}
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label for="public_header_theme" class="block text-sm font-semibold text-gray-800 mb-2">
+                                {{ $isId ? 'Header Theme Style' : 'Header Theme Style' }}
+                            </label>
+                            <select id="public_header_theme" name="public_header_theme"
+                                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                                @foreach($hdrThemes as $key => $label)
+                                    <option value="{{ $key }}" {{ old('public_header_theme', $currentTheme['header_theme']) === $key ? 'selected' : '' }}>
+                                        {{ $label }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="public_footer_theme" class="block text-sm font-semibold text-gray-800 mb-2">
+                                {{ $isId ? 'Footer Theme Style' : 'Footer Theme Style' }}
+                            </label>
+                            <select id="public_footer_theme" name="public_footer_theme"
+                                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                                @foreach($ftrThemes as $key => $label)
+                                    <option value="{{ $key }}" {{ old('public_footer_theme', $currentTheme['footer_theme']) === $key ? 'selected' : '' }}>
+                                        {{ $label }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+
+                    {{-- Brand & Accent Colors --}}
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label for="public_primary_color" class="block text-sm font-semibold text-gray-800 mb-2">
+                                {{ $isId ? 'Warna Utama Brand (Primary)' : 'Primary Brand Color' }}
+                            </label>
+                            <div class="flex items-center gap-3">
+                                <input type="color" id="public_primary_color_picker"
+                                    value="{{ old('public_primary_color', $currentTheme['primary_color']) }}"
+                                    oninput="document.getElementById('public_primary_color').value = this.value"
+                                    class="h-11 w-14 rounded-lg border border-gray-200 cursor-pointer p-1 bg-white">
+                                <input type="text" id="public_primary_color" name="public_primary_color"
+                                    value="{{ old('public_primary_color', $currentTheme['primary_color']) }}"
+                                    oninput="if(/^#[0-9A-Fa-f]{6}$/.test(this.value)) document.getElementById('public_primary_color_picker').value = this.value"
+                                    placeholder="#12355b"
+                                    class="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Default: #12355b (Deep Academic Navy).' : 'Default: #12355b (Deep Academic Navy).' }}</p>
+                        </div>
+
+                        <div>
+                            <label for="public_accent_color" class="block text-sm font-semibold text-gray-800 mb-2">
+                                {{ $isId ? 'Warna Aksen (Accent / CTA)' : 'Accent / CTA Color' }}
+                            </label>
+                            <div class="flex items-center gap-3">
+                                <input type="color" id="public_accent_color_picker"
+                                    value="{{ old('public_accent_color', $currentTheme['accent_color']) }}"
+                                    oninput="document.getElementById('public_accent_color').value = this.value"
+                                    class="h-11 w-14 rounded-lg border border-gray-200 cursor-pointer p-1 bg-white">
+                                <input type="text" id="public_accent_color" name="public_accent_color"
+                                    value="{{ old('public_accent_color', $currentTheme['accent_color']) }}"
+                                    oninput="if(/^#[0-9A-Fa-f]{6}$/.test(this.value)) document.getElementById('public_accent_color_picker').value = this.value"
+                                    placeholder="#e8a317"
+                                    class="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Default: #e8a317 (Warm Academic Gold).' : 'Default: #e8a317 (Warm Academic Gold).' }}</p>
+                        </div>
+                    </div>
+
+                    {{-- Header & Footer Visibility Controls --}}
+                    <div class="pt-4 border-t border-gray-100 space-y-3">
+                        <h3 class="text-sm font-semibold text-gray-900">{{ $isId ? 'Kontrol Visibilitas Elemen Header & Footer' : 'Header & Footer Element Visibility' }}</h3>
+
+                        <label class="flex items-start gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer">
+                            <input type="checkbox" name="public_show_header_breadcrumb" value="1"
+                                {{ old('public_show_header_breadcrumb', $currentTheme['show_header_breadcrumb']) ? 'checked' : '' }}
+                                class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                            <span>
+                                <span class="block text-sm font-medium text-gray-900">{{ $isId ? 'Tampilkan Breadcrumb Bar pada Header Portal' : 'Show Breadcrumb Bar in Portal Header' }}</span>
+                                <span class="block text-xs text-gray-500">{{ $isId ? 'Menampilkan pita breadcrumb berwarna primer di bawah Main Top Bar.' : 'Displays the primary-colored breadcrumb bar beneath the Main Top Bar.' }}</span>
+                            </span>
+                        </label>
+
+                        <label class="flex items-start gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer">
+                            <input type="checkbox" name="public_show_header_language" value="1"
+                                {{ old('public_show_header_language', $currentTheme['show_header_language']) ? 'checked' : '' }}
+                                class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                            <span>
+                                <span class="block text-sm font-medium text-gray-900">{{ $isId ? 'Tampilkan Pengalih Bahasa (EN | ID) di Header' : 'Show Language Switcher (EN | ID) in Header' }}</span>
+                                <span class="block text-xs text-gray-500">{{ $isId ? 'Memungkinkan pengunjung mengganti bahasa antarmuka publik langsung dari navbar.' : 'Allows visitors to switch public UI language directly from the navbar.' }}</span>
+                            </span>
+                        </label>
+
+                        <label class="flex items-start gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer">
+                            <input type="checkbox" name="public_show_footer_columns" value="1"
+                                {{ old('public_show_footer_columns', $currentTheme['show_footer_columns']) ? 'checked' : '' }}
+                                class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                            <span>
+                                <span class="block text-sm font-medium text-gray-900">{{ $isId ? 'Tampilkan Kolom Navigasi Multi-Kolom di Footer' : 'Show Multi-Column Navigation Grid in Footer' }}</span>
+                                <span class="block text-xs text-gray-500">{{ $isId ? 'Nonaktifkan jika Anda hanya ingin menampilkan konten footer kustom dan baris hak cipta.' : 'Disable if you only want to show custom footer HTML and the copyright bar.' }}</span>
+                            </span>
+                        </label>
                     </div>
                 </div>
 

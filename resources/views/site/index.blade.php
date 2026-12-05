@@ -38,9 +38,12 @@
     <meta name="twitter:description" content="{{ $siteDesc }}">
     <meta name="twitter:image" content="{{ asset('assets/media/logos/logo.webp') }}">
 
-    {{-- Fonts: Inter + Fraunces --}}
+    {{-- Dynamic Public Theme & Fonts --}}
+    @php
+        $publicTheme = \App\Support\PublicThemeConfig::resolve();
+    @endphp
     <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700|fraunces:500,600,700&display=swap" rel="stylesheet">
+    <link href="{{ $publicTheme['font_url'] }}" rel="stylesheet">
 
     {{-- Font Awesome --}}
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -72,7 +75,7 @@
     @stack('styles')
 </head>
 
-<body class="tf-public antialiased bg-white text-[#333333]">
+<body class="tf-public antialiased bg-white text-[#333333]" style="{{ \App\Support\PublicThemeConfig::cssVariables() }}">
     {{-- ============================================ --}}
     {{-- DYNAMIC NAVIGATION BAR & BREADCRUMB --}}
     {{-- ============================================ --}}

@@ -9,9 +9,13 @@
         content="{{ $journal ? $journal->name . ' - Login' : \App\Facades\Settings::site('site_intro', 'Indonesian Academic Journal System') . ' - Login' }}">
     <meta name="robots" content="noindex, nofollow">
 
-    <!-- Fonts -->
+    @php
+        $publicTheme = \App\Support\PublicThemeConfig::resolve();
+    @endphp
+
+    <!-- Dynamic Fonts from Site Settings -->
     <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=inter:300,400,500,600,700|eb-garamond:400,500,600,700,800&display=swap" rel="stylesheet" />
+    <link href="{{ $publicTheme['font_url'] }}" rel="stylesheet" />
 
     <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
@@ -23,8 +27,8 @@
             theme: {
                 extend: {
                     fontFamily: {
-                        sans: ['Inter', 'system-ui', 'sans-serif'],
-                        serif: ['EB Garamond', 'serif'],
+                        sans: [@json($publicTheme['font_sans_name']), 'system-ui', 'sans-serif'],
+                        serif: [@json($publicTheme['font_serif_name']), 'Georgia', 'serif'],
                     },
                 }
             }
@@ -39,21 +43,35 @@
     @endif
 
     <style>
+        :root {
+            --tf-primary: {{ $publicTheme['primary_color'] }};
+            --tf-accent: {{ $publicTheme['accent_color'] }};
+        }
         [x-cloak] {
             display: none !important;
         }
         .academic-overlay {
-            background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.8) 50%, rgba(15, 23, 42, 0.95) 100%);
-            backdrop-blur: 2px;
+            background: linear-gradient(135deg, color-mix(in srgb, var(--tf-primary) 94%, black) 0%, color-mix(in srgb, var(--tf-primary) 82%, black) 50%, color-mix(in srgb, var(--tf-primary) 96%, black) 100%);
+            backdrop-filter: blur(2px);
         }
         .paper-texture {
-            background-image: url("https://www.transparenttextures.com/patterns/natural-paper.png");
-            opacity: 0.05;
+            background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+            background-size: 22px 22px;
+        }
+        .auth-theme-scope button[type="submit"] {
+            background-color: var(--tf-primary) !important;
+        }
+        .auth-theme-scope button[type="submit"]:hover {
+            filter: brightness(0.9);
+        }
+        .auth-theme-scope a.text-indigo-600,
+        .auth-theme-scope a.text-blue-600 {
+            color: var(--tf-primary) !important;
         }
     </style>
 </head>
 
-<body class="font-sans antialiased bg-gray-50">
+<body class="font-sans antialiased bg-[#f6f8fb] auth-theme-scope" data-typography-preset="{{ $publicTheme['typography_preset'] }}">
     <x-language-switcher />
     <div class="min-h-screen flex" x-data="{ showPassword: false }">
         <!-- Left Side - Brand Panel (Dynamic based on Journal Context) -->

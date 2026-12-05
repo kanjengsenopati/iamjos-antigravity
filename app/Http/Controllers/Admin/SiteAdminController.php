@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Models\Journal;
 use App\Models\SiteContent;
 use App\Facades\Settings;
+use App\Support\PublicThemeConfig;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -37,22 +38,40 @@ class SiteAdminController extends Controller
      */
     public function siteSettings()
     {
+        $theme = PublicThemeConfig::resolve();
+        $typographyPresets = PublicThemeConfig::typographyPresets();
+        $headerThemes = PublicThemeConfig::headerThemes();
+        $footerThemes = PublicThemeConfig::footerThemes();
+
         $siteSetting = (object) [
-            'site_title'           => Settings::site('site_title', config('app.name')),
-            'site_intro'           => Settings::site('site_intro', 'Welcome to our academic journal portal.'),
-            'about_content'        => Settings::site('about_content', ''),
-            'footer_content'       => Settings::site('footer_content', ''),
-            'min_password_length'  => Settings::site('min_password_length', 8),
-            'redirect_to_journal'  => Settings::site('redirect_to_journal', false),
-            'use_ojs_url_format'   => Settings::site('use_ojs_url_format', false),
-            'wa_api_url'           => Settings::site('wa_api_url', ''),
-            'wa_sender_number'     => Settings::site('wa_sender_number', ''),
-            'wa_device_id'         => Settings::site('wa_device_id', ''),
-            'recaptcha_site_key'   => Settings::site('recaptcha_site_key', ''),
-            'recaptcha_secret_key' => Settings::site('recaptcha_secret_key', ''),
+            'site_title'                    => Settings::site('site_title', config('app.name')),
+            'site_intro'                    => Settings::site('site_intro', 'Welcome to our academic journal portal.'),
+            'about_content'                 => Settings::site('about_content', ''),
+            'footer_content'                => Settings::site('footer_content', ''),
+            'min_password_length'           => Settings::site('min_password_length', 8),
+            'redirect_to_journal'           => Settings::site('redirect_to_journal', false),
+            'use_ojs_url_format'            => Settings::site('use_ojs_url_format', false),
+            'wa_api_url'                    => Settings::site('wa_api_url', ''),
+            'wa_sender_number'              => Settings::site('wa_sender_number', ''),
+            'wa_device_id'                  => Settings::site('wa_device_id', ''),
+            'recaptcha_site_key'            => Settings::site('recaptcha_site_key', ''),
+            'recaptcha_secret_key'          => Settings::site('recaptcha_secret_key', ''),
+            'public_typography_preset'      => $theme['typography_preset'],
+            'public_header_theme'           => $theme['header_theme'],
+            'public_footer_theme'           => $theme['footer_theme'],
+            'public_primary_color'          => $theme['primary_color'],
+            'public_accent_color'           => $theme['accent_color'],
+            'public_show_header_breadcrumb' => $theme['show_header_breadcrumb'],
+            'public_show_header_language'   => $theme['show_header_language'],
+            'public_show_footer_columns'    => $theme['show_footer_columns'],
         ];
 
-        return view('admin.site.settings', compact('siteSetting'));
+        return view('admin.site.settings', compact(
+            'siteSetting',
+            'typographyPresets',
+            'headerThemes',
+            'footerThemes'
+        ));
     }
 
     /**
@@ -69,6 +88,10 @@ class SiteAdminController extends Controller
      */
     public function updateSettings(Request $request)
     {
+        $typographyKeys = implode(',', array_keys(PublicThemeConfig::typographyPresets()));
+        $headerThemeKeys = implode(',', array_keys(PublicThemeConfig::headerThemes()));
+        $footerThemeKeys = implode(',', array_keys(PublicThemeConfig::footerThemes()));
+
         $validated = $request->validate([
             'site_title' => 'required|string|max:255',
             'site_intro' => 'nullable|string',
@@ -84,11 +107,50 @@ class SiteAdminController extends Controller
             // Google reCAPTCHA Config
             'recaptcha_site_key' => 'nullable|string|max:255',
             'recaptcha_secret_key' => 'nullable|string|max:255',
+            // Public Theme & Typography Config
+            'public_typography_preset' => 'nullable|in:' . $typographyKeys,
+            'public_header_theme' => 'nullable|in:' . $headerThemeKeys,
+            'public_footer_theme' => 'nullable|in:' . $footerThemeKeys,
+            'public_primary_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'public_accent_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'public_show_header_breadcrumb' => 'boolean',
+            'public_show_header_language' => 'boolean',
+            'public_show_footer_columns' => 'boolean',
         ]);
 
         // Handle boolean checkboxes which might not be present in request
         $validated['redirect_to_journal'] = $request->has('redirect_to_journal');
         $validated['use_ojs_url_format'] = $request->has('use_ojs_url_format');
+
+        // Persist theme booleans only when theme form fields are present (backwards-compatible with partial form posts)
+        if ($request->has('theme_settings_submitted')) {
+            $validated['public_show_header_breadcrumb'] = $request->has('public_show_header_breadcrumb');
+            $validated['public_show_header_language'] = $request->has('public_show_header_language');
+            $validated['public_show_footer_columns'] = $request->has('public_show_footer_columns');
+        } else {
+            unset(
+                $validated['public_show_header_breadcrumb'],
+                $validated['public_show_header_language'],
+                $validated['public_show_footer_columns']
+            );
+        }
+
+        // Apply safe defaults if blank
+        if (array_key_exists('public_typography_preset', $validated) && empty($validated['public_typography_preset'])) {
+            $validated['public_typography_preset'] = PublicThemeConfig::DEFAULT_TYPOGRAPHY;
+        }
+        if (array_key_exists('public_header_theme', $validated) && empty($validated['public_header_theme'])) {
+            $validated['public_header_theme'] = PublicThemeConfig::DEFAULT_HEADER_THEME;
+        }
+        if (array_key_exists('public_footer_theme', $validated) && empty($validated['public_footer_theme'])) {
+            $validated['public_footer_theme'] = PublicThemeConfig::DEFAULT_FOOTER_THEME;
+        }
+        if (array_key_exists('public_primary_color', $validated) && empty($validated['public_primary_color'])) {
+            $validated['public_primary_color'] = PublicThemeConfig::DEFAULT_PRIMARY_COLOR;
+        }
+        if (array_key_exists('public_accent_color', $validated) && empty($validated['public_accent_color'])) {
+            $validated['public_accent_color'] = PublicThemeConfig::DEFAULT_ACCENT_COLOR;
+        }
 
         // Handle reCAPTCHA Keys
         if ($request->has('recaptcha_site_key')) {
@@ -98,9 +160,25 @@ class SiteAdminController extends Controller
             $validated['recaptcha_secret_key'] = $request->input('recaptcha_secret_key');
         }
 
-        // Persist each field through Settings facade (flushSite() is called automatically per setSite())
+        // Separate key-value public theme settings (stored in system_settings via Settings::setSystem)
+        // from column-based site_settings fields (stored via Settings::setSite).
+        $themeKeyTypes = [
+            'public_typography_preset'      => 'string',
+            'public_header_theme'           => 'string',
+            'public_footer_theme'           => 'string',
+            'public_primary_color'          => 'string',
+            'public_accent_color'           => 'string',
+            'public_show_header_breadcrumb' => 'boolean',
+            'public_show_header_language'   => 'boolean',
+            'public_show_footer_columns'    => 'boolean',
+        ];
+
         foreach ($validated as $key => $value) {
-            Settings::setSite($key, $value);
+            if (array_key_exists($key, $themeKeyTypes)) {
+                Settings::setSystem($key, $value, $themeKeyTypes[$key]);
+            } else {
+                Settings::setSite($key, $value);
+            }
         }
 
         // Clear route cache so dynamic prefix logic takes effect immediately
