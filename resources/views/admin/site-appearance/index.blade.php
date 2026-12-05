@@ -13,7 +13,7 @@
                     <p class="text-sm text-gray-500">{{ $isId ? 'Sesuaikan halaman arahan portal Anda' : 'Customize your portal landing page' }}</p>
                 </div>
                 <div class="flex items-center gap-3">
-                    <a href="{{ route('admin.site.settings') }}?tab=theme"
+                    <a href="{{ route('admin.site.settings.form') }}?tab=theme"
                        class="inline-flex items-center px-4 py-2 border border-indigo-200 text-sm font-medium rounded-lg text-indigo-700 bg-indigo-50 hover:bg-indigo-100 cursor-pointer">
                         <i class="fa-solid fa-palette mr-2"></i>
                         {{ $isId ? 'Tema & Tipografi' : 'Theme & Typography' }}

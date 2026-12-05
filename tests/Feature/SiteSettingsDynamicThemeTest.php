@@ -64,6 +64,10 @@ class SiteSettingsDynamicThemeTest extends TestCase
     {
         $admin = $this->createSuperAdmin();
 
+        // Both admin pages must render HTTP 200 with valid cross-links
+        $this->actingAs($admin)->get(route('admin.site.settings.form'))->assertOk();
+        $this->actingAs($admin)->get(route('admin.site.appearance.index'))->assertOk();
+
         $response = $this->actingAs($admin)->post(route('admin.site.settings.update'), [
             'site_title' => 'Dynamic Test Portal',
             'site_intro' => 'Scholarly Portal',
