@@ -22,6 +22,7 @@ on:
           - all-active
           - staging
           - multilingualjournal
+          - aptikompublishing
           - iamjos-id
           - ejournal
           - iamjos
@@ -493,6 +494,13 @@ jobs:
                   "name": "Multilingual Journal",
                   "path": "/home/wwwroot/multilingualjournal",
                   "url": "https://multilingualjournal.org",
+                  "active": True,
+              },
+              {
+                  "id": "aptikompublishing",
+                  "name": "Aptikom Publishing",
+                  "path": "/home/wwwroot/aptikompublishing.com",
+                  "url": "https://aptikompublishing.com",
                   "active": True,
               },
               {
