@@ -118,6 +118,32 @@ class SidebarContentEnhancerTest extends TestCase
         }
     }
 
+    public function test_normalizes_sidebar_section_banners_with_semantic_icons_and_single_line_alignment(): void
+    {
+        app()->setLocale('en');
+
+        $html = implode("\n", [
+            '<div style="background-color: #0b3c78; color: #fff; text-align: center;">✍️ For Author</div>',
+            '<div style="background-color: #0b3c78; color: #fff; text-align: center;">📄 Template</div>',
+            '<div style="background-color: #0b3c78; color: #fff; text-align: center;">📞 Contact Us</div>',
+            '<div style="background-color: #0b3c78; color: #fff; text-align: center;">📊 Visitors</div>',
+        ]);
+
+        $output = SidebarContentEnhancer::enhance($html);
+
+        $this->assertSame(4, substr_count($output, 'tf-sidebar-section-banner"'));
+        $this->assertSame(4, substr_count($output, 'tf-sidebar-section-banner-title'));
+        $this->assertStringContainsString('For Author', $output);
+        $this->assertStringContainsString('Template', $output);
+        $this->assertStringContainsString('Contact Us', $output);
+        $this->assertStringContainsString('Visitors', $output);
+        // Semantic icons: pen tool (M12 20h9), file text (polyline points="14 2 14 8 20 8"), mail (m22 7-8.97), bar chart (x1="18" y1="20")
+        $this->assertStringContainsString('M12 20h9', $output);
+        $this->assertStringContainsString('14 2 14 8 20 8', $output);
+        $this->assertStringContainsString('m22 7-8.97', $output);
+        $this->assertStringContainsString('x1="18" y1="20"', $output);
+    }
+
     public function test_preserves_script_noscript_style_and_kode_statcounter_verbatim(): void
     {
         $statCounter = <<<'HTML'

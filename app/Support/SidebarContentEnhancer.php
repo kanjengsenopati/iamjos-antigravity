@@ -37,6 +37,8 @@ class SidebarContentEnhancer
 
     private const SVG_FILE_TEXT = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="tf-sidebar-svg-icon shrink-0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>';
 
+    private const SVG_PEN_TOOL = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="tf-sidebar-svg-icon shrink-0"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+
     private const SVG_CALENDAR = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="tf-sidebar-svg-icon shrink-0"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
 
     private const SVG_ISSN = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="tf-sidebar-svg-icon shrink-0"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>';
@@ -151,6 +153,7 @@ class SidebarContentEnhancer
             }
 
             self::replaceRemainingTextEmojis($dom, $root, $tokenPrefix);
+            self::normalizeSectionBanners($dom, $xpath, $tokenPrefix);
 
             $output = '';
             foreach ($root->childNodes as $child) {
@@ -577,7 +580,7 @@ class SidebarContentEnhancer
                 }
 
                 if (preg_match($emojiRegex, $part)) {
-                    $svg = self::mapEmojiToSvg($part) ?? self::SVG_FILE_TEXT;
+                    $svg = self::mapEmojiToSvg($part) ?? self::resolveSvgForText($value, self::stripAllEmojis($value));
                     self::appendSvgFragment($dom, $fragment, $svg);
                 } else {
                     $cleanPart = str_replace("\u{FE0F}", '', $part);
@@ -588,6 +591,73 @@ class SidebarContentEnhancer
             }
 
             $textNode->parentNode->replaceChild($fragment, $textNode);
+        }
+    }
+
+    /**
+     * Normalize colored sidebar section title banners (e.g. "For Author", "Template", "Contact Us", "Visitors")
+     * so icon and title align cleanly on a single line with high-contrast white semantic icons.
+     */
+    private static function normalizeSectionBanners(DOMDocument $dom, DOMXPath $xpath, string $tokenPrefix): void
+    {
+        $candidates = $xpath->query('//*[@id="__tf_root__"]//*[self::div or self::p or self::h2 or self::h3 or self::h4]');
+        if (! $candidates) {
+            return;
+        }
+
+        $elements = [];
+        foreach ($candidates as $el) {
+            if ($el instanceof DOMElement) {
+                $elements[] = $el;
+            }
+        }
+
+        foreach ($elements as $el) {
+            if (! $el->parentNode || self::containsProtectedToken($el, $tokenPrefix)) {
+                continue;
+            }
+
+            $existingClass = trim($el->getAttribute('class'));
+            if (str_contains($existingClass, 'tf-sidebar-issn-card') || str_contains($existingClass, 'tf-sidebar-section-banner')) {
+                continue;
+            }
+
+            // Skip wrapper containers that hold links, lists, images, forms, tables, or nested blocks
+            $forbidden = $xpath->query('.//*[self::a or self::ul or self::ol or self::img or self::button or self::table or self::form or self::iframe or self::div or self::p]', $el);
+            if ($forbidden && $forbidden->length > 0) {
+                continue;
+            }
+
+            $style = strtolower($el->getAttribute('style'));
+            $hasColoredBg = (bool) preg_match('/background(?:-color)?\s*:/i', $style)
+                || (bool) preg_match('/\bbg-(?!white\b|transparent\b|gray-50\b|slate-50\b|neutral-50\b)[a-z0-9#\[\]-]+/i', $existingClass);
+
+            if (! $hasColoredBg) {
+                continue;
+            }
+
+            $rawText = self::normalizeWhitespace($el->textContent);
+            $cleanText = self::stripAllEmojis($rawText);
+            if ($cleanText === '' || mb_strlen($cleanText, 'UTF-8') > 60) {
+                continue;
+            }
+
+            $svg = self::resolveSvgForText($rawText, $cleanText);
+
+            while ($el->firstChild) {
+                $el->removeChild($el->firstChild);
+            }
+
+            $el->setAttribute(
+                'class',
+                $existingClass !== '' ? $existingClass . ' tf-sidebar-section-banner' : 'tf-sidebar-section-banner'
+            );
+
+            self::appendSvgFragment($dom, $el, $svg);
+            $labelSpan = $dom->createElement('span');
+            $labelSpan->setAttribute('class', 'tf-sidebar-section-banner-title');
+            $labelSpan->appendChild($dom->createTextNode($cleanText));
+            $el->appendChild($labelSpan);
         }
     }
 
@@ -731,7 +801,8 @@ class SidebarContentEnhancer
             [['apc', 'biaya', 'fee', 'article processing charge'], self::SVG_CREDIT_CARD],
             [['editorial', 'people', 'pengelola', 'reviewer', 'penerbit', 'publisher'], self::SVG_USERS],
             [['contact', 'kontak', 'hubungi'], self::SVG_MAIL],
-            [['template', 'templat', 'for author', 'untuk penulis', 'author', 'penulis'], self::SVG_FILE_TEXT],
+            [['for author', 'untuk penulis'], self::SVG_PEN_TOOL],
+            [['template', 'templat', 'author', 'penulis'], self::SVG_FILE_TEXT],
             [['frequency', 'frekuensi'], self::SVG_CALENDAR],
         ];
 

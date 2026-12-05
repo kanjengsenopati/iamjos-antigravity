@@ -751,10 +751,44 @@
 }
 
 .tf-public .tf-sidebar-svg-icon {
+    display: inline-block;
+    vertical-align: -0.1875em;
     width: 16px;
     height: 16px;
     flex-shrink: 0;
     color: var(--tf-primary);
+}
+
+/* Colored Section Title Banners inside Custom Sidebar Blocks (e.g. For Author, Template, Contact Us, Visitors) */
+.tf-public .tf-sidebar-section-banner {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.5rem !important;
+    padding: 0.55rem 0.85rem !important;
+    border-radius: 3px !important;
+    font-size: 0.8125rem !important;
+    font-weight: 700 !important;
+    line-height: 1.3 !important;
+    color: #FFFFFF !important;
+    text-align: left !important;
+    margin-top: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.tf-public .tf-sidebar-section-banner .tf-sidebar-svg-icon {
+    color: rgba(255, 255, 255, 0.92) !important;
+    width: 15px;
+    height: 15px;
+    margin: 0 !important;
+    flex-shrink: 0;
+}
+
+.tf-public .tf-sidebar-section-banner .tf-sidebar-section-banner-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* Compact Prose Overrides for DB Custom Sidebar Blocks */
