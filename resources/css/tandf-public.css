@@ -506,6 +506,14 @@
     text-decoration: none;
 }
 
+.tf-public .tf-btn-primary.tf-btn-sm,
+.tf-public .tf-btn-outline.tf-btn-sm {
+    font-size: 0.75rem;
+    line-height: 1.25;
+    padding: 0.4375rem 0.5rem;
+    white-space: nowrap;
+}
+
 .tf-public .tf-btn-utility {
     display: inline-flex;
     align-items: center;

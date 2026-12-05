@@ -132,13 +132,13 @@
                         </div>
 
                         {{-- Action Footer --}}
-                        <div class="px-4 py-3 bg-[#F4F4F4] border-t border-[#E5E5E5] flex items-center gap-2">
+                        <div class="px-3.5 py-3 bg-[#F4F4F4] border-t border-[#E5E5E5] grid grid-cols-2 gap-2">
                             <a href="{{ route('journal.public.home', $journalSlug) }}"
-                               class="tf-btn-outline flex-1 text-center text-xs py-1.5 px-2.5">
+                               class="tf-btn-outline tf-btn-sm whitespace-nowrap text-center min-w-0">
                                 {{ __('View Journal') }}
                             </a>
                             <a href="{{ route('journal.public.current', $journalSlug) }}"
-                               class="tf-btn-primary flex-1 text-center text-xs py-1.5 px-2.5">
+                               class="tf-btn-primary tf-btn-sm whitespace-nowrap text-center min-w-0">
                                 {{ __('Current Issue') }}
                             </a>
                         </div>

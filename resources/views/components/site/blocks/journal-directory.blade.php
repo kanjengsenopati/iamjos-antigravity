@@ -165,12 +165,12 @@
                         {{-- Actions --}}
                         <div class="flex items-center gap-2 shrink-0">
                             <a href="{{ route('journal.public.home', $journal->slug) }}"
-                               class="tf-btn-outline text-xs py-1.5 px-3">
+                               class="tf-btn-outline tf-btn-sm px-3 whitespace-nowrap">
                                 {{ __('View Journal') }}
                             </a>
                             @if($journal->currentIssue)
                                 <a href="{{ route('journal.public.current', $journal->slug) }}"
-                                   class="tf-btn-primary text-xs py-1.5 px-3">
+                                   class="tf-btn-primary tf-btn-sm px-3 whitespace-nowrap">
                                     {{ __('Current Issue') }}
                                 </a>
                             @endif

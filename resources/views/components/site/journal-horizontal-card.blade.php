@@ -67,10 +67,10 @@
 
             {{-- Actions --}}
             <div class="flex items-center gap-2">
-                <a href="{{ route('journal.public.current', $journal->slug) }}" class="tf-btn-utility">
+                <a href="{{ route('journal.public.current', $journal->slug) }}" class="tf-btn-utility whitespace-nowrap">
                     {{ __('Current Issue') }}
                 </a>
-                <a href="{{ route('journal.public.home', $journal->slug) }}" class="tf-btn-primary py-1.5 px-3.5 text-xs">
+                <a href="{{ route('journal.public.home', $journal->slug) }}" class="tf-btn-primary tf-btn-sm px-3.5 whitespace-nowrap">
                     {{ __('View Journal') }} &rarr;
                 </a>
             </div>

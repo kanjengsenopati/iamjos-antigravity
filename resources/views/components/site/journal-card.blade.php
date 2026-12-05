@@ -78,11 +78,11 @@
     {{-- Action Footer --}}
     <div class="px-5 pb-5 flex items-center gap-2">
         <a href="{{ route('journal.public.home', $journal->slug) }}"
-           class="tf-btn-primary flex-1 text-center text-xs py-2">
+           class="tf-btn-primary tf-btn-sm flex-1 text-center whitespace-nowrap">
             {{ __('Explore Journal') }}
         </a>
         <a href="{{ route('journal.submissions.create', $journal->slug) }}"
-           class="tf-btn-outline text-xs py-2 px-3">
+           class="tf-btn-outline tf-btn-sm px-3 whitespace-nowrap">
             {{ __('Submit') }}
         </a>
     </div>
