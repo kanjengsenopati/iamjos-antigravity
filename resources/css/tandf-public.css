@@ -959,6 +959,10 @@
     box-shadow: 0 0 0 2px rgba(0, 85, 150, 0.12);
 }
 
+.tf-public .tf-input.tf-input-with-icon {
+    padding-left: 2.35rem;
+}
+
 .tf-public .tf-nav-tab {
     display: inline-flex;
     align-items: center;

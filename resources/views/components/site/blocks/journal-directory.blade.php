@@ -53,7 +53,7 @@
                                @input="filterJournals()"
                                aria-label="{{ __('Filter journals') }}"
                                placeholder="{{ __('Search journals by title or ISSN...') }}"
-                               class="tf-input w-full pl-9 pr-3 py-2 text-[13px]">
+                               class="tf-input tf-input-with-icon w-full pr-3 py-2 text-[13px]">
                     </div>
                 @endif
 
