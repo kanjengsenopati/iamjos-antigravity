@@ -90,7 +90,14 @@
     {{-- Render active blocks in sort_order --}}
     {{-- ============================================ --}}
     <main>
+        @php
+            $heroBlock = $blocks->firstWhere('key', 'hero_search');
+            $heroRendersStats = $heroBlock && (bool) ($heroBlock->config['show_hero_stats'] ?? true);
+        @endphp
         @foreach($blocks as $block)
+            @if($block->key === 'stats_counter' && $heroRendersStats)
+                @continue
+            @endif
             @php
                 $componentName = 'site.blocks.' . str_replace('_', '-', $block->key);
                 $currentBlockData = $blockData[$block->key] ?? [];

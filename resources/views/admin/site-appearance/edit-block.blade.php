@@ -53,22 +53,80 @@
                                 <div class="space-y-4">
                                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div>
-                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Gaya Visual Hero' : 'Hero Visual Style' }}</label>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Theme Latar Hero (4 Opsi Default)' : 'Hero Background Theme (4 Default Options)' }}</label>
                                             <select name="config[hero_style]" class="w-full rounded-lg border-gray-300">
-                                                <option value="navy-grid" {{ $block->getConfig('hero_style', 'navy-grid') === 'navy-grid' ? 'selected' : '' }}>
-                                                    {{ $isId ? 'Dark Navy Dot-Grid + Aksen Emas (Default)' : 'Dark Navy Dot-Grid + Gold Accent (Default)' }}
-                                                </option>
-                                                <option value="editorial-light" {{ $block->getConfig('hero_style') === 'editorial-light' ? 'selected' : '' }}>
-                                                    {{ $isId ? 'Editorial Crisp Light (#F4F4F4)' : 'Editorial Crisp Light (#F4F4F4)' }}
-                                                </option>
+                                                @foreach (\App\Support\PublicThemeConfig::heroBackgroundThemes() as $bgKey => $bgLabel)
+                                                    <option value="{{ $bgKey }}" {{ $block->getConfig('hero_style', \App\Support\PublicThemeConfig::DEFAULT_HERO_STYLE) === $bgKey ? 'selected' : '' }}>
+                                                        {{ $bgLabel }}
+                                                    </option>
+                                                @endforeach
                                             </select>
                                         </div>
                                         <div>
-                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Teks Eyebrow (Opsional)' : 'Eyebrow Text (Optional)' }}</label>
-                                            <input type="text" name="config[eyebrow]" value="{{ $block->getConfig('eyebrow') }}"
-                                                placeholder="{{ \App\Facades\Settings::site('site_title', config('app.name')) }}"
-                                                class="w-full rounded-lg border-gray-300">
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Alignment Konten Hero (Judul, Pencarian, Tautan)' : 'Hero Content Alignment (Title, Search, Links)' }}</label>
+                                            <select name="config[hero_alignment]" class="w-full rounded-lg border-gray-300">
+                                                @foreach (\App\Support\PublicThemeConfig::heroAlignments() as $alignKey => $alignLabel)
+                                                    <option value="{{ $alignKey }}" {{ $block->getConfig('hero_alignment', \App\Support\PublicThemeConfig::DEFAULT_HERO_ALIGNMENT) === $alignKey ? 'selected' : '' }}>
+                                                        {{ $alignLabel }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
                                         </div>
+                                    </div>
+
+                                    {{-- Custom Hero Background Image Upload + Dimension Guidance + Overlay --}}
+                                    <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                            <div>
+                                                <h3 class="text-sm font-semibold text-gray-900">{{ $isId ? 'Gambar Latar Hero Custom (Opsional)' : 'Custom Hero Background Image (Optional)' }}</h3>
+                                                <p class="text-xs text-gray-500">{{ $isId ? 'Jika diunggah, gambar ini menggantikan latar default dengan lapisan overlay kontras otomatis.' : 'If uploaded, replaces the default background theme with an automatic contrast overlay.' }}</p>
+                                            </div>
+                                        </div>
+
+                                        @php $heroBgImage = $block->getConfig('background_image'); @endphp
+                                        @if ($heroBgImage)
+                                            <div class="flex flex-col sm:flex-row sm:items-center gap-4 p-3 bg-white border border-gray-200 rounded-lg">
+                                                <img src="{{ Storage::disk('public')->url($heroBgImage) }}" alt="Hero Background"
+                                                    class="h-20 w-44 object-cover rounded border border-gray-200 shrink-0">
+                                                <div class="flex-1 min-w-0">
+                                                    <p class="text-xs font-medium text-gray-700 truncate">{{ basename($heroBgImage) }}</p>
+                                                    <label class="inline-flex items-center gap-2 mt-2 text-xs text-red-600 cursor-pointer font-medium">
+                                                        <input type="checkbox" name="remove_background_image" value="1" class="rounded border-red-300 text-red-600">
+                                                        <span>{{ $isId ? 'Hapus gambar latar & kembali ke tema default' : 'Remove background image & revert to default theme' }}</span>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        @endif
+
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                                            <div>
+                                                <label class="block text-xs font-medium text-gray-700 mb-1.5">{{ $isId ? 'Unggah Gambar Latar Baru' : 'Upload New Background Image' }}</label>
+                                                <input type="file" name="background_image" accept="image/jpeg,image/png,image/webp"
+                                                    class="block w-full text-xs text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                                                <p class="mt-1.5 text-[11px] text-gray-500 leading-relaxed">
+                                                    <strong>{{ $isId ? 'Panduan Dimensi:' : 'Dimension Guidance:' }}</strong>
+                                                    {{ $isId ? 'Rekomendasi 1920 × 600 px (rasio 16:5 landscape, minimal lebar 1440 px). Format WebP, JPG, atau PNG, ukuran maks 2 MB.' : 'Recommended 1920 × 600 px (16:5 landscape ratio, min width 1440 px). WebP, JPG, or PNG, max 2 MB.' }}
+                                                </p>
+                                            </div>
+                                            <div>
+                                                <label class="block text-xs font-medium text-gray-700 mb-1.5">
+                                                    {{ $isId ? 'Kegelapan Overlay Gambar Latar' : 'Background Image Overlay Darkness' }}
+                                                    (<span id="hero-overlay-val">{{ (int) $block->getConfig('hero_overlay_opacity', 65) }}</span>%)
+                                                </label>
+                                                <input type="range" name="config[hero_overlay_opacity]" min="40" max="85" step="5"
+                                                    value="{{ (int) $block->getConfig('hero_overlay_opacity', 65) }}"
+                                                    oninput="document.getElementById('hero-overlay-val').textContent = this.value"
+                                                    class="w-full accent-indigo-600 mt-1">
+                                                <p class="mt-1 text-[11px] text-gray-500">{{ $isId ? 'Menjaga kontras teks putih tetap jelas di atas foto latar (40% – 85%).' : 'Keeps white hero text crisp and legible over background photos (40% – 85%).' }}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Teks Eyebrow (Opsional)' : 'Eyebrow Text (Optional)' }}</label>
+                                        <input type="text" name="config[eyebrow]" value="{{ $block->getConfig('eyebrow') }}"
+                                            placeholder="{{ \App\Facades\Settings::site('site_title', config('app.name')) }}"
+                                            class="w-full rounded-lg border-gray-300">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">Headline</label>
@@ -81,7 +139,7 @@
                                             value="{{ $block->getConfig('subheadline') }}"
                                             class="w-full rounded-lg border-gray-300">
                                     </div>
-                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Placeholder Pencarian' : 'Search Placeholder' }}</label>
                                             <input type="text" name="config[search_placeholder]"
@@ -89,10 +147,20 @@
                                                 class="w-full rounded-lg border-gray-300">
                                         </div>
                                         <div>
-                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Label Tombol Pencarian (CTA)' : 'Search Button Label (CTA)' }}</label>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Label Tombol Cari (CTA)' : 'Search Button Label (CTA)' }}</label>
                                             <input type="text" name="config[cta_label]"
                                                 value="{{ $block->getConfig('cta_label', 'Search') }}"
                                                 class="w-full rounded-lg border-gray-300">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Style Tombol Aksi Cari' : 'Search Action Button Style' }}</label>
+                                            <select name="config[search_button_style]" class="w-full rounded-lg border-gray-300">
+                                                @foreach (\App\Support\PublicThemeConfig::heroSearchButtonStyles() as $btnKey => $btnLabel)
+                                                    <option value="{{ $btnKey }}" {{ $block->getConfig('search_button_style', \App\Support\PublicThemeConfig::DEFAULT_HERO_BUTTON_STYLE) === $btnKey ? 'selected' : '' }}>
+                                                        {{ $btnLabel }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
                                         </div>
                                     </div>
                                     <div class="flex flex-wrap items-center gap-6 pt-2">
@@ -117,6 +185,36 @@
                                                 class="rounded border-gray-300 text-blue-600">
                                             <span class="text-sm text-gray-700">{{ $isId ? 'Tampilkan Topik Populer' : 'Show Popular Topics' }}</span>
                                         </label>
+                                    </div>
+
+                                    <hr class="border-gray-100 my-4">
+
+                                    {{-- Hero Stat Cards Settings (ON/OFF + 4 Academic Flat Styles) --}}
+                                    <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
+                                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                            <div>
+                                                <h3 class="text-sm font-semibold text-gray-900">{{ $isId ? 'Kartu Stat Hero Section' : 'Hero Section Stat Cards' }}</h3>
+                                                <p class="text-xs text-gray-500">{{ $isId ? 'Tampilkan strip statistik akademik tepat di bawah Hero (otomatis mencegah duplikasi dengan blok Stats Counter terpisah).' : 'Display academic stat cards right beneath the Hero (automatically prevents duplication with standalone Stats Counter block).' }}</p>
+                                            </div>
+                                            <label class="inline-flex items-center gap-2 cursor-pointer shrink-0">
+                                                <input type="hidden" name="config[show_hero_stats]" value="0">
+                                                <input type="checkbox" name="config[show_hero_stats]" value="1"
+                                                    {{ $block->getConfig('show_hero_stats', true) ? 'checked' : '' }}
+                                                    class="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                                                <span class="text-sm font-semibold text-gray-800">{{ $isId ? 'Aktifkan (ON)' : 'Enable (ON)' }}</span>
+                                            </label>
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Theme Style Kartu Stat (Academic & Scientific)' : 'Stat Card Theme Style (Academic & Scientific)' }}</label>
+                                            <select name="config[hero_stat_style]" class="w-full rounded-lg border-gray-300">
+                                                @foreach (\App\Support\PublicThemeConfig::heroStatCardStyles() as $styleKey => $styleLabel)
+                                                    <option value="{{ $styleKey }}" {{ $block->getConfig('hero_stat_style', \App\Support\PublicThemeConfig::DEFAULT_HERO_STAT_STYLE) === $styleKey ? 'selected' : '' }}>
+                                                        {{ $styleLabel }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </div>
                                     </div>
 
                                     <hr class="border-gray-100 my-4">

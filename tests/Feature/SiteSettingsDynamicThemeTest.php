@@ -200,4 +200,147 @@ class SiteSettingsDynamicThemeTest extends TestCase
             ->assertSee('data-default-view-mode="tabular"', false)
             ->assertSee('Recent Papers');
     }
+
+    public function test_hero_stat_cards_on_off_four_styles_and_deduplication(): void
+    {
+        $admin = $this->createSuperAdmin();
+
+        $heroBlock = SiteContentBlock::create([
+            'key' => 'hero_search',
+            'title' => 'Hero',
+            'is_active' => true,
+            'sort_order' => 1,
+            'config' => [],
+        ]);
+
+        // Also create standalone stats_counter block to verify auto-deduplication when Hero stats are ON
+        SiteContentBlock::create([
+            'key' => 'stats_counter',
+            'title' => 'Stats Counter',
+            'is_active' => true,
+            'sort_order' => 2,
+            'config' => [],
+        ]);
+
+        foreach (array_keys(PublicThemeConfig::heroStatCardStyles()) as $styleKey) {
+            $this->actingAs($admin)->put(route('admin.site.appearance.update', $heroBlock), [
+                'title' => 'Hero',
+                'is_active_submitted' => '1',
+                'is_active' => '1',
+                'config' => [
+                    'show_hero_stats' => '1',
+                    'hero_stat_style' => $styleKey,
+                ],
+            ])->assertRedirect();
+
+            $html = $this->get(route('portal.home'))
+                ->assertOk()
+                ->assertSee('data-hero-stat-style="' . $styleKey . '"', false)
+                ->getContent();
+
+            // Standalone stats_counter Alpine x-data="statsCounter()" should be skipped when Hero stats are ON
+            $this->assertStringNotContainsString('x-data="statsCounter()"', $html);
+        }
+
+        // Turn Hero Stat Cards OFF
+        $this->actingAs($admin)->put(route('admin.site.appearance.update', $heroBlock), [
+            'title' => 'Hero',
+            'is_active_submitted' => '1',
+            'is_active' => '1',
+            'config' => [
+                'show_hero_stats' => '0',
+                'hero_stat_style' => 'scholarly_ledger',
+            ],
+        ])->assertRedirect();
+
+        $this->get(route('portal.home'))
+            ->assertOk()
+            ->assertDontSee('data-hero-stat-style=', false);
+    }
+
+    public function test_hero_background_themes_alignment_search_button_and_custom_image(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $admin = $this->createSuperAdmin();
+
+        $heroBlock = SiteContentBlock::create([
+            'key' => 'hero_search',
+            'title' => 'Hero',
+            'is_active' => true,
+            'sort_order' => 1,
+            'config' => [],
+        ]);
+
+        // 1. Verify all 4 default Hero background themes + alignment + search button styles
+        foreach (array_keys(PublicThemeConfig::heroBackgroundThemes()) as $themeKey) {
+            $this->actingAs($admin)->put(route('admin.site.appearance.update', $heroBlock), [
+                'title' => 'Hero',
+                'is_active_submitted' => '1',
+                'is_active' => '1',
+                'config' => [
+                    'hero_style' => $themeKey,
+                    'hero_alignment' => 'center',
+                    'search_button_style' => 'icon_only',
+                    'hero_overlay_opacity' => '75',
+                ],
+            ])->assertRedirect();
+
+            $this->get(route('portal.home'))
+                ->assertOk()
+                ->assertSee('data-hero-style="' . $themeKey . '"', false)
+                ->assertSee('data-hero-alignment="center"', false)
+                ->assertSee('data-search-button-style="icon_only"', false)
+                ->assertSee('data-has-custom-bg="false"', false);
+        }
+
+        // 2. Upload custom Hero background image + verify scrim overlay rendering
+        $fakeImage = \Illuminate\Http\UploadedFile::fake()->image('hero-campus.jpg', 1920, 600);
+        $this->actingAs($admin)->put(route('admin.site.appearance.update', $heroBlock), [
+            'title' => 'Hero',
+            'is_active_submitted' => '1',
+            'is_active' => '1',
+            'background_image' => $fakeImage,
+            'config' => [
+                'hero_style' => 'navy-grid',
+                'hero_alignment' => 'left',
+                'search_button_style' => 'icon_text',
+                'hero_overlay_opacity' => '70',
+            ],
+        ])->assertRedirect();
+
+        $heroBlock->refresh();
+        $savedPath = $heroBlock->getConfig('background_image');
+        $this->assertNotEmpty($savedPath);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($savedPath);
+
+        $this->get(route('portal.home'))
+            ->assertOk()
+            ->assertSee('data-has-custom-bg="true"', false)
+            ->assertSee('data-hero-alignment="left"', false)
+            ->assertSee('data-search-button-style="icon_text"', false)
+            ->assertSee('rgba(12, 27, 48, 0.70)', false);
+
+        // 3. Remove custom Hero background image via checkbox
+        $this->actingAs($admin)->put(route('admin.site.appearance.update', $heroBlock), [
+            'title' => 'Hero',
+            'is_active_submitted' => '1',
+            'is_active' => '1',
+            'remove_background_image' => '1',
+            'config' => [
+                'hero_style' => 'scientific-emerald',
+                'hero_alignment' => 'center',
+                'search_button_style' => 'text_only',
+            ],
+        ])->assertRedirect();
+
+        $heroBlock->refresh();
+        $this->assertNull($heroBlock->getConfig('background_image'));
+        \Illuminate\Support\Facades\Storage::disk('public')->assertMissing($savedPath);
+
+        $this->get(route('portal.home'))
+            ->assertOk()
+            ->assertSee('data-has-custom-bg="false"', false)
+            ->assertSee('data-hero-style="scientific-emerald"', false)
+            ->assertSee('data-search-button-style="text_only"', false);
+    }
 }

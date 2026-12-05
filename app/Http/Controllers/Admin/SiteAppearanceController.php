@@ -96,6 +96,7 @@ class SiteAppearanceController extends Controller
             'title' => 'nullable|string|max:255',
             'is_active' => 'nullable|boolean',
             'config' => 'nullable|array',
+            'background_image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         $block->title = $request->input('title', $block->title);
@@ -107,7 +108,7 @@ class SiteAppearanceController extends Controller
         $existingConfig = $block->config ?? [];
         $newConfig = $request->input('config', []);
         $booleanKeys = [
-            'show_popular_topics', 'show_social_proof', 'show_search_bar', 'show_quick_links',
+            'show_popular_topics', 'show_social_proof', 'show_search_bar', 'show_quick_links', 'show_hero_stats',
             'show_stats', 'show_oa_badge', 'show_description', 'show_issn', 'allow_view_toggle',
             'show_abstract', 'show_authors', 'show_journal', 'show_doi', 'show_date',
             'show_animation', 'show_search', 'show_filter',
@@ -119,8 +120,21 @@ class SiteAppearanceController extends Controller
         }
         $block->config = array_merge($existingConfig, $newConfig);
 
+        // Handle removal of custom background image
+        if ($request->boolean('remove_background_image')) {
+            $oldBg = $block->getConfig('background_image');
+            if ($oldBg && Storage::disk('public')->exists($oldBg)) {
+                Storage::disk('public')->delete($oldBg);
+            }
+            $block->setConfig('background_image', null);
+        }
+
         // Handle file uploads in config
         if ($request->hasFile('background_image')) {
+            $oldBg = $block->getConfig('background_image');
+            if ($oldBg && Storage::disk('public')->exists($oldBg)) {
+                Storage::disk('public')->delete($oldBg);
+            }
             $path = $request->file('background_image')->store('site/appearance', 'public');
             $block->setConfig('background_image', $path);
         }

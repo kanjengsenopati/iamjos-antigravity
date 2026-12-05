@@ -16,6 +16,10 @@ class PublicThemeConfig
     public const DEFAULT_FOOTER_THEME = 'dark';
     public const DEFAULT_PRIMARY_COLOR = '#12355b';
     public const DEFAULT_ACCENT_COLOR = '#e8a317';
+    public const DEFAULT_HERO_STAT_STYLE = 'overlapping_strip';
+    public const DEFAULT_HERO_STYLE = 'navy-grid';
+    public const DEFAULT_HERO_ALIGNMENT = 'left';
+    public const DEFAULT_HERO_BUTTON_STYLE = 'icon_text';
 
     /**
      * Curated typography presets (Bunny Fonts).
@@ -91,6 +95,63 @@ class PublicThemeConfig
             'navy'   => 'Navy (Deep Academic Navy)',
             'light'  => 'Light (Crisp Gray #F4F4F4)',
             'accent' => 'Brand Primary (Uses Primary Color)',
+        ];
+    }
+
+    /**
+     * Curated default Hero Section background themes (4 academic/scientific options).
+     *
+     * @return array<string, string>
+     */
+    public static function heroBackgroundThemes(): array
+    {
+        return [
+            'navy-grid'          => 'Dark Navy Dot-Grid (#12355b + Gold Accent)',
+            'editorial-light'    => 'Editorial Crisp Light (#F4F4F4)',
+            'academic-gradient'  => 'Royal Academic Gradient (Scientific Grid)',
+            'scientific-emerald' => 'Scientific Emerald Slate (Deep Teal-Slate)',
+        ];
+    }
+
+    /**
+     * Hero content alignment options.
+     *
+     * @return array<string, string>
+     */
+    public static function heroAlignments(): array
+    {
+        return [
+            'left'   => 'Left Aligned (Modern Editorial)',
+            'center' => 'Center Aligned (Classic Search Portal)',
+        ];
+    }
+
+    /**
+     * Hero search CTA button display styles.
+     *
+     * @return array<string, string>
+     */
+    public static function heroSearchButtonStyles(): array
+    {
+        return [
+            'icon_text' => 'Icon + Text (Search Icon & Label)',
+            'text_only' => 'Text Only (Label Only)',
+            'icon_only' => 'Icon Only (Compact Search Icon)',
+        ];
+    }
+
+    /**
+     * Curated flat academic/scientific stat card theme styles for Hero Section.
+     *
+     * @return array<string, string>
+     */
+    public static function heroStatCardStyles(): array
+    {
+        return [
+            'overlapping_strip'    => 'Overlapping Academic Strip (Unified White Bar)',
+            'editorial_top_accent' => 'Editorial Top-Accent Cards (3px Top Bar)',
+            'scholarly_ledger'     => 'Scholarly Metric Ledger (STM Left Accent)',
+            'minimal_framed_bar'   => 'Minimal Framed Scientific Bar (Compact Circle Icons)',
         ];
     }
 
