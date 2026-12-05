@@ -99,9 +99,9 @@
         {!! $journal->custom_meta_tags !!}
     @endif
 
-    {{-- Fonts: Open Sans + Merriweather --}}
+    {{-- Fonts: Inter + Fraunces --}}
     <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=open-sans:400,500,600,700&family=merriweather:400,700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700|fraunces:500,600,700&display=swap" rel="stylesheet" />
 
     {{-- Font Awesome --}}
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
