@@ -177,109 +177,243 @@
                         <p class="mt-1.5 text-xs text-gray-500">{{ $isId ? 'Mengatur pasangan font Sans-Serif (UI/body) dan Serif (heading/editorial) di seluruh halaman publik & auth.' : 'Controls the Sans-Serif (UI/body) and Serif (headings/editorial) font pairing across public & auth pages.' }}</p>
                     </div>
 
-                    {{-- Header & Footer Theme Style --}}
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <label for="public_header_theme" class="block text-sm font-semibold text-gray-800 mb-2">
-                                {{ $isId ? 'Header Theme Style' : 'Header Theme Style' }}
-                            </label>
-                            <select id="public_header_theme" name="public_header_theme"
-                                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                                @foreach($hdrThemes as $key => $label)
-                                    <option value="{{ $key }}" {{ old('public_header_theme', $currentTheme['header_theme']) === $key ? 'selected' : '' }}>
-                                        {{ $label }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
+                    {{-- Header & Footer Theme Style + Live Mini Previews (Synced with Brand Colors & Visibility) --}}
+                    @php
+                        $initHeaderTheme = old('public_header_theme', $currentTheme['header_theme']);
+                        $initFooterTheme = old('public_footer_theme', $currentTheme['footer_theme']);
+                        $initPrimaryColor = old('public_primary_color', $currentTheme['primary_color']);
+                        $initAccentColor = old('public_accent_color', $currentTheme['accent_color']);
+                        $initShowBreadcrumb = (bool) old('public_show_header_breadcrumb', $currentTheme['show_header_breadcrumb']);
+                        $initShowLang = (bool) old('public_show_header_language', $currentTheme['show_header_language']);
+                        $initShowFooterCols = (bool) old('public_show_footer_columns', $currentTheme['show_footer_columns']);
+                        $previewPortalName = \App\Facades\Settings::site('site_title', config('app.name'));
+                        $previewPortalInitials = strtoupper(substr($previewPortalName ?: 'AP', 0, 2));
+                    @endphp
+                    <div class="space-y-6"
+                         x-data="{
+                             headerTheme: @js($initHeaderTheme),
+                             footerTheme: @js($initFooterTheme),
+                             primaryColor: @js($initPrimaryColor),
+                             accentColor: @js($initAccentColor),
+                             showBreadcrumb: @js($initShowBreadcrumb),
+                             showLang: @js($initShowLang),
+                             showFooterCols: @js($initShowFooterCols),
+                             safeColor(val, fallback) {
+                                 return /^#[0-9A-Fa-f]{6}$/.test((val || '').trim()) ? val.trim() : fallback;
+                             },
+                             headerTopStyle() {
+                                 const p = this.safeColor(this.primaryColor, '#12355b');
+                                 if (this.headerTheme === 'light') return 'background-color:#FFFFFF;color:#222222;border-color:#DCDCDC;';
+                                 if (this.headerTheme === 'navy') return 'background-color:#12355b;color:#FFFFFF;border-color:#0f2d4d;';
+                                 if (this.headerTheme === 'dark') return 'background-color:#1E1E1E;color:#FFFFFF;border-color:#333333;';
+                                 return `background-color:${p};color:#FFFFFF;border-color:rgba(0,0,0,0.18);`;
+                             },
+                             headerBadgeText() {
+                                 const p = this.safeColor(this.primaryColor, '#12355b');
+                                 if (this.headerTheme === 'light') return 'Light (White)';
+                                 if (this.headerTheme === 'navy') return 'Deep Academic Navy';
+                                 if (this.headerTheme === 'dark') return 'Dark Charcoal';
+                                 return `Brand Primary (${p})`;
+                             },
+                             footerBoxStyle() {
+                                 const p = this.safeColor(this.primaryColor, '#12355b');
+                                 if (this.footerTheme === 'light') return 'background-color:#F4F4F4;color:#222222;border-color:#DCDCDC;';
+                                 if (this.footerTheme === 'navy') return 'background-color:#12355b;color:#F8FAFC;border-color:#0f2d4d;';
+                                 if (this.footerTheme === 'accent') return `background-color:${p};color:#FFFFFF;border-color:rgba(0,0,0,0.18);`;
+                                 return 'background-color:#1E1E1E;color:#E5E5E5;border-color:#333333;';
+                             },
+                             footerBadgeText() {
+                                 const p = this.safeColor(this.primaryColor, '#12355b');
+                                 if (this.footerTheme === 'light') return 'Crisp Gray Light';
+                                 if (this.footerTheme === 'navy') return 'Deep Academic Navy';
+                                 if (this.footerTheme === 'accent') return `Brand Primary (${p})`;
+                                 return 'Dark Charcoal';
+                             }
+                         }">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {{-- Header Theme Style + Live Mini Preview --}}
+                            <div class="space-y-3">
+                                <div>
+                                    <label for="public_header_theme" class="block text-sm font-semibold text-gray-800 mb-2">
+                                        {{ $isId ? 'Header Theme Style' : 'Header Theme Style' }}
+                                    </label>
+                                    <select id="public_header_theme" name="public_header_theme" x-model="headerTheme"
+                                        class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white">
+                                        @foreach($hdrThemes as $key => $label)
+                                            <option value="{{ $key }}" {{ $initHeaderTheme === $key ? 'selected' : '' }}>
+                                                {{ $label }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
 
-                        <div>
-                            <label for="public_footer_theme" class="block text-sm font-semibold text-gray-800 mb-2">
-                                {{ $isId ? 'Footer Theme Style' : 'Footer Theme Style' }}
-                            </label>
-                            <select id="public_footer_theme" name="public_footer_theme"
-                                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                                @foreach($ftrThemes as $key => $label)
-                                    <option value="{{ $key }}" {{ old('public_footer_theme', $currentTheme['footer_theme']) === $key ? 'selected' : '' }}>
-                                        {{ $label }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                    </div>
-
-                    {{-- Brand & Accent Colors --}}
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <label for="public_primary_color" class="block text-sm font-semibold text-gray-800 mb-2">
-                                {{ $isId ? 'Warna Utama Brand (Primary)' : 'Primary Brand Color' }}
-                            </label>
-                            <div class="flex items-center gap-3">
-                                <input type="color" id="public_primary_color_picker"
-                                    value="{{ old('public_primary_color', $currentTheme['primary_color']) }}"
-                                    oninput="document.getElementById('public_primary_color').value = this.value"
-                                    class="h-11 w-14 rounded-lg border border-gray-200 cursor-pointer p-1 bg-white">
-                                <input type="text" id="public_primary_color" name="public_primary_color"
-                                    value="{{ old('public_primary_color', $currentTheme['primary_color']) }}"
-                                    oninput="if(/^#[0-9A-Fa-f]{6}$/.test(this.value)) document.getElementById('public_primary_color_picker').value = this.value"
-                                    placeholder="#12355b"
-                                    class="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                                {{-- Live Mini Preview: Header --}}
+                                <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5" data-preview="header-theme">
+                                    <div class="flex items-center justify-between text-[11px] text-slate-500">
+                                        <span class="font-medium">{{ $isId ? 'Preview Header Portal' : 'Portal Header Preview' }}</span>
+                                        <span class="font-semibold text-indigo-700" x-text="headerBadgeText()"></span>
+                                    </div>
+                                    <div class="rounded-lg border border-slate-200 overflow-hidden shadow-2xs bg-white">
+                                        <div class="h-10 px-3 flex items-center justify-between gap-2 border-b transition-colors" :style="headerTopStyle()">
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <span class="w-5 h-5 rounded-[2px] text-[9px] font-bold flex items-center justify-center shrink-0 text-white"
+                                                      :style="`background-color: ${headerTheme === 'light' ? safeColor(primaryColor, '#12355b') : 'rgba(255,255,255,0.2)'}`">
+                                                    {{ $previewPortalInitials }}
+                                                </span>
+                                                <span class="text-[11px] font-bold truncate">{{ $previewPortalName }}</span>
+                                                <div class="hidden sm:flex items-center gap-2 text-[10px] font-semibold ml-1">
+                                                    <span class="underline underline-offset-4 decoration-2">Home</span>
+                                                    <span class="opacity-75">Journals</span>
+                                                    <span class="opacity-75">Search</span>
+                                                </div>
+                                            </div>
+                                            <div class="flex items-center gap-1.5 shrink-0">
+                                                <span x-show="showLang" class="inline-flex rounded-[2px] overflow-hidden border border-black/15 text-[9px] font-bold">
+                                                    <span class="px-1 py-0.5 text-white" :style="`background-color: ${safeColor(primaryColor, '#12355b')}`">EN</span>
+                                                    <span class="px-1 py-0.5 bg-white text-slate-700">ID</span>
+                                                </span>
+                                                <span class="text-[10px] font-semibold">Login</span>
+                                            </div>
+                                        </div>
+                                        <div x-show="showBreadcrumb"
+                                             class="px-3 py-1.5 text-[10px] text-white/90 font-medium flex items-center gap-1 transition-all"
+                                             :style="`background-color: ${safeColor(primaryColor, '#12355b')}`">
+                                            <span>Home</span>
+                                            <span class="opacity-60">&rsaquo;</span>
+                                            <span class="font-semibold text-white">All Journals</span>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                            <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Default: #12355b (Deep Academic Navy).' : 'Default: #12355b (Deep Academic Navy).' }}</p>
-                        </div>
 
-                        <div>
-                            <label for="public_accent_color" class="block text-sm font-semibold text-gray-800 mb-2">
-                                {{ $isId ? 'Warna Aksen (Accent / CTA)' : 'Accent / CTA Color' }}
-                            </label>
-                            <div class="flex items-center gap-3">
-                                <input type="color" id="public_accent_color_picker"
-                                    value="{{ old('public_accent_color', $currentTheme['accent_color']) }}"
-                                    oninput="document.getElementById('public_accent_color').value = this.value"
-                                    class="h-11 w-14 rounded-lg border border-gray-200 cursor-pointer p-1 bg-white">
-                                <input type="text" id="public_accent_color" name="public_accent_color"
-                                    value="{{ old('public_accent_color', $currentTheme['accent_color']) }}"
-                                    oninput="if(/^#[0-9A-Fa-f]{6}$/.test(this.value)) document.getElementById('public_accent_color_picker').value = this.value"
-                                    placeholder="#e8a317"
-                                    class="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            {{-- Footer Theme Style + Live Mini Preview --}}
+                            <div class="space-y-3">
+                                <div>
+                                    <label for="public_footer_theme" class="block text-sm font-semibold text-gray-800 mb-2">
+                                        {{ $isId ? 'Footer Theme Style' : 'Footer Theme Style' }}
+                                    </label>
+                                    <select id="public_footer_theme" name="public_footer_theme" x-model="footerTheme"
+                                        class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white">
+                                        @foreach($ftrThemes as $key => $label)
+                                            <option value="{{ $key }}" {{ $initFooterTheme === $key ? 'selected' : '' }}>
+                                                {{ $label }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                {{-- Live Mini Preview: Footer --}}
+                                <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5" data-preview="footer-theme">
+                                    <div class="flex items-center justify-between text-[11px] text-slate-500">
+                                        <span class="font-medium">{{ $isId ? 'Preview Footer Portal' : 'Portal Footer Preview' }}</span>
+                                        <span class="font-semibold text-indigo-700" x-text="footerBadgeText()"></span>
+                                    </div>
+                                    <div class="rounded-lg border overflow-hidden shadow-2xs p-3 transition-colors" :style="footerBoxStyle()">
+                                        <div x-show="showFooterCols" class="grid grid-cols-3 gap-2 pb-2 mb-2 border-b text-[10px]"
+                                             :style="footerTheme === 'light' ? 'border-color:#DCDCDC;' : 'border-color:rgba(255,255,255,0.16);'">
+                                            <div class="min-w-0">
+                                                <div class="font-bold truncate">{{ $previewPortalName }}</div>
+                                                <div class="opacity-70 text-[9px] leading-snug mt-0.5">Open Access Portal</div>
+                                            </div>
+                                            <div>
+                                                <div class="font-bold text-[9px] uppercase opacity-80 mb-0.5">Explore</div>
+                                                <div class="opacity-75 text-[9px] space-y-0.5">
+                                                    <div>Journals</div>
+                                                    <div>Articles</div>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div class="font-bold text-[9px] uppercase opacity-80 mb-0.5">Resources</div>
+                                                <div class="opacity-75 text-[9px] space-y-0.5">
+                                                    <div>For Authors</div>
+                                                    <div>Policies</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center justify-between text-[9px] opacity-85">
+                                            <span class="truncate">&copy; {{ date('Y') }} {{ $previewPortalName }}</span>
+                                            <span class="px-1.5 py-0.5 rounded-[2px] font-bold text-slate-950 shrink-0"
+                                                  :style="`background-color: ${safeColor(accentColor, '#e8a317')}`">IamJOS</span>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                            <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Default: #e8a317 (Warm Academic Gold).' : 'Default: #e8a317 (Warm Academic Gold).' }}</p>
                         </div>
-                    </div>
 
-                    {{-- Header & Footer Visibility Controls --}}
-                    <div class="pt-4 border-t border-gray-100 space-y-3">
-                        <h3 class="text-sm font-semibold text-gray-900">{{ $isId ? 'Kontrol Visibilitas Elemen Header & Footer' : 'Header & Footer Element Visibility' }}</h3>
+                        {{-- Brand & Accent Colors --}}
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div>
+                                <label for="public_primary_color" class="block text-sm font-semibold text-gray-800 mb-2">
+                                    {{ $isId ? 'Warna Utama Brand (Primary)' : 'Primary Brand Color' }}
+                                </label>
+                                <div class="flex items-center gap-3">
+                                    <input type="color" id="public_primary_color_picker"
+                                        :value="safeColor(primaryColor, '#12355b')"
+                                        @input="primaryColor = $event.target.value"
+                                        class="h-11 w-14 rounded-lg border border-gray-200 cursor-pointer p-1 bg-white">
+                                    <input type="text" id="public_primary_color" name="public_primary_color"
+                                        x-model="primaryColor"
+                                        placeholder="#12355b"
+                                        class="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                                </div>
+                                <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Default: #12355b (Deep Academic Navy).' : 'Default: #12355b (Deep Academic Navy).' }}</p>
+                            </div>
 
-                        <label class="flex items-start gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer">
-                            <input type="checkbox" name="public_show_header_breadcrumb" value="1"
-                                {{ old('public_show_header_breadcrumb', $currentTheme['show_header_breadcrumb']) ? 'checked' : '' }}
-                                class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                            <span>
-                                <span class="block text-sm font-medium text-gray-900">{{ $isId ? 'Tampilkan Breadcrumb Bar pada Header Portal' : 'Show Breadcrumb Bar in Portal Header' }}</span>
-                                <span class="block text-xs text-gray-500">{{ $isId ? 'Menampilkan pita breadcrumb berwarna primer di bawah Main Top Bar.' : 'Displays the primary-colored breadcrumb bar beneath the Main Top Bar.' }}</span>
-                            </span>
-                        </label>
+                            <div>
+                                <label for="public_accent_color" class="block text-sm font-semibold text-gray-800 mb-2">
+                                    {{ $isId ? 'Warna Aksen (Accent / CTA)' : 'Accent / CTA Color' }}
+                                </label>
+                                <div class="flex items-center gap-3">
+                                    <input type="color" id="public_accent_color_picker"
+                                        :value="safeColor(accentColor, '#e8a317')"
+                                        @input="accentColor = $event.target.value"
+                                        class="h-11 w-14 rounded-lg border border-gray-200 cursor-pointer p-1 bg-white">
+                                    <input type="text" id="public_accent_color" name="public_accent_color"
+                                        x-model="accentColor"
+                                        placeholder="#e8a317"
+                                        class="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                                </div>
+                                <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Default: #e8a317 (Warm Academic Gold).' : 'Default: #e8a317 (Warm Academic Gold).' }}</p>
+                            </div>
+                        </div>
 
-                        <label class="flex items-start gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer">
-                            <input type="checkbox" name="public_show_header_language" value="1"
-                                {{ old('public_show_header_language', $currentTheme['show_header_language']) ? 'checked' : '' }}
-                                class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                            <span>
-                                <span class="block text-sm font-medium text-gray-900">{{ $isId ? 'Tampilkan Pengalih Bahasa (EN | ID) di Header' : 'Show Language Switcher (EN | ID) in Header' }}</span>
-                                <span class="block text-xs text-gray-500">{{ $isId ? 'Memungkinkan pengunjung mengganti bahasa antarmuka publik langsung dari navbar.' : 'Allows visitors to switch public UI language directly from the navbar.' }}</span>
-                            </span>
-                        </label>
+                        {{-- Header & Footer Visibility Controls --}}
+                        <div class="pt-4 border-t border-gray-100 space-y-3">
+                            <h3 class="text-sm font-semibold text-gray-900">{{ $isId ? 'Kontrol Visibilitas Elemen Header & Footer' : 'Header & Footer Element Visibility' }}</h3>
 
-                        <label class="flex items-start gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer">
-                            <input type="checkbox" name="public_show_footer_columns" value="1"
-                                {{ old('public_show_footer_columns', $currentTheme['show_footer_columns']) ? 'checked' : '' }}
-                                class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                            <span>
-                                <span class="block text-sm font-medium text-gray-900">{{ $isId ? 'Tampilkan Kolom Navigasi Multi-Kolom di Footer' : 'Show Multi-Column Navigation Grid in Footer' }}</span>
-                                <span class="block text-xs text-gray-500">{{ $isId ? 'Nonaktifkan jika Anda hanya ingin menampilkan konten footer kustom dan baris hak cipta.' : 'Disable if you only want to show custom footer HTML and the copyright bar.' }}</span>
-                            </span>
-                        </label>
+                            <label class="flex items-start gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer">
+                                <input type="checkbox" name="public_show_header_breadcrumb" value="1"
+                                    x-model="showBreadcrumb"
+                                    {{ $initShowBreadcrumb ? 'checked' : '' }}
+                                    class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                                <span>
+                                    <span class="block text-sm font-medium text-gray-900">{{ $isId ? 'Tampilkan Breadcrumb Bar pada Header Portal' : 'Show Breadcrumb Bar in Portal Header' }}</span>
+                                    <span class="block text-xs text-gray-500">{{ $isId ? 'Menampilkan pita breadcrumb berwarna primer di bawah Main Top Bar.' : 'Displays the primary-colored breadcrumb bar beneath the Main Top Bar.' }}</span>
+                                </span>
+                            </label>
+
+                            <label class="flex items-start gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer">
+                                <input type="checkbox" name="public_show_header_language" value="1"
+                                    x-model="showLang"
+                                    {{ $initShowLang ? 'checked' : '' }}
+                                    class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                                <span>
+                                    <span class="block text-sm font-medium text-gray-900">{{ $isId ? 'Tampilkan Pengalih Bahasa (EN | ID) di Header' : 'Show Language Switcher (EN | ID) in Header' }}</span>
+                                    <span class="block text-xs text-gray-500">{{ $isId ? 'Memungkinkan pengunjung mengganti bahasa antarmuka publik langsung dari navbar.' : 'Allows visitors to switch public UI language directly from the navbar.' }}</span>
+                                </span>
+                            </label>
+
+                            <label class="flex items-start gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer">
+                                <input type="checkbox" name="public_show_footer_columns" value="1"
+                                    x-model="showFooterCols"
+                                    {{ $initShowFooterCols ? 'checked' : '' }}
+                                    class="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                                <span>
+                                    <span class="block text-sm font-medium text-gray-900">{{ $isId ? 'Tampilkan Kolom Navigasi Multi-Kolom di Footer' : 'Show Multi-Column Navigation Grid in Footer' }}</span>
+                                    <span class="block text-xs text-gray-500">{{ $isId ? 'Nonaktifkan jika Anda hanya ingin menampilkan konten footer kustom dan baris hak cipta.' : 'Disable if you only want to show custom footer HTML and the copyright bar.' }}</span>
+                                </span>
+                            </label>
+                        </div>
                     </div>
                 </div>
 

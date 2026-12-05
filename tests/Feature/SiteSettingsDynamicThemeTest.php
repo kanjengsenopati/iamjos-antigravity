@@ -64,8 +64,11 @@ class SiteSettingsDynamicThemeTest extends TestCase
     {
         $admin = $this->createSuperAdmin();
 
-        // Both admin pages must render HTTP 200 with valid cross-links
-        $this->actingAs($admin)->get(route('admin.site.settings.form'))->assertOk();
+        // Both admin pages must render HTTP 200 with valid cross-links & live header/footer previews
+        $this->actingAs($admin)->get(route('admin.site.settings.form'))
+            ->assertOk()
+            ->assertSee('data-preview="header-theme"', false)
+            ->assertSee('data-preview="footer-theme"', false);
         $this->actingAs($admin)->get(route('admin.site.appearance.index'))->assertOk();
 
         $response = $this->actingAs($admin)->post(route('admin.site.settings.update'), [
