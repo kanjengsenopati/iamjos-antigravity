@@ -1,48 +1,36 @@
 @extends('layouts.portal')
 
-@section('title', $page->title)
+@section('title', $page->title . ' - ' . \App\Facades\Settings::site('site_title', 'IAMJOS'))
 
 @section('content')
-<div class="py-8">
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        {{-- Breadcrumb --}}
-        <nav class="mb-6 text-sm text-gray-500">
-            <ol class="flex items-center space-x-2">
-                <li>
-                    <a href="{{ route('portal.home') }}" class="hover:text-blue-600">
-                        <i class="fa-solid fa-house"></i>
-                    </a>
-                </li>
-                <li><i class="fa-solid fa-chevron-right text-xs text-gray-400"></i></li>
-                <li class="text-gray-900 font-medium">{{ $page->title }}</li>
-            </ol>
-        </nav>
-
-        {{-- Page Content Card --}}
-        <article class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            {{-- Header --}}
-            <header class="px-6 py-8 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white">
-                <h1 class="text-3xl font-bold text-gray-900">{{ $page->title }}</h1>
-                <p class="mt-2 text-sm text-gray-500">
-                    Last updated: {{ $page->updated_at->format('F j, Y') }}
+    {{-- T&F Page Header Band --}}
+    <section class="bg-[#F4F4F4] border-b border-[#DCDCDC]">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
+            <h1 class="tf-h1 tf-serif">{{ $page->title }}</h1>
+            @if($page->updated_at)
+                <p class="mt-1.5 text-xs text-[#555555]">
+                    {{ __('Last updated') }}: {{ $page->updated_at->format('d-M-Y') }}
                 </p>
-            </header>
+            @endif
+        </div>
+    </section>
 
-            {{-- Content --}}
-            <div class="px-6 py-8">
-                <div class="prose prose-lg max-w-none prose-headings:text-gray-900 prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline">
+    {{-- Page Content --}}
+    <section class="py-8 lg:py-10">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <article class="tf-card p-6 md:p-8">
+                <div class="prose prose-sm sm:prose-base max-w-none text-[#333333] leading-relaxed
+                            prose-headings:text-[#222222] prose-a:text-[#005596] prose-a:no-underline hover:prose-a:underline">
                     {!! clean($page->content) !!}
                 </div>
-            </div>
-        </article>
+            </article>
 
-        {{-- Back Link --}}
-        <div class="mt-6 text-center">
-            <a href="{{ route('portal.home') }}" class="inline-flex items-center text-blue-600 hover:text-blue-800 font-medium">
-                <i class="fa-solid fa-arrow-left mr-2"></i>
-                Back to Home
-            </a>
+            <div class="mt-6">
+                <a href="{{ route('portal.home') }}" class="tf-btn-outline">
+                    <i class="fa-solid fa-arrow-left text-xs"></i>
+                    <span>{{ __('Back to Home') }}</span>
+                </a>
+            </div>
         </div>
-    </div>
-</div>
+    </section>
 @endsection

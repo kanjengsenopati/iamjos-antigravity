@@ -30,9 +30,6 @@ class PortalController extends Controller
             return SiteContent::getAll();
         });
 
-        // Load navigation menus
-        $primaryMenu = $this->loadNavigationMenu('primary');
-
         // Lazy load data only for active blocks
         $blockData = $this->loadBlockData($blocks);
 
@@ -40,7 +37,6 @@ class PortalController extends Controller
             'blocks' => $blocks,
             'blockData' => $blockData,
             'settings' => $settings,
-            'primaryMenu' => $primaryMenu,
         ]);
     }
 
@@ -62,8 +58,10 @@ class PortalController extends Controller
                 $baseDownloads = (int)SiteContent::get('stats_downloads_base', 0);
 
                 return [
-                    'total_journals' => Journal::count() + $baseJournals,
-                    'total_articles' => Submission::where('status', Submission::STATUS_PUBLISHED)->count() + $baseArticles,
+                    'total_journals' => Journal::where('enabled', true)->where('visible', true)->count() + $baseJournals,
+                    'total_articles' => Submission::where('status', Submission::STATUS_PUBLISHED)
+                        ->whereHas('journal', fn($q) => $q->where('enabled', true)->where('visible', true))
+                        ->count() + $baseArticles,
                     'total_authors'  => \App\Models\User::whereHas('roles', fn($q) => $q->where('name', 'Author'))->count() + $baseAuthors,
                     'total_downloads' => \App\Models\ArticleMetric::where('type', 'download')->count() + $baseDownloads,
                 ];
@@ -123,6 +121,7 @@ class PortalController extends Controller
             $data['latest_articles'] = [
                 'latest_articles' => Cache::remember('latest_articles', 300, function () {
                     return Submission::where('status', Submission::STATUS_PUBLISHED)
+                        ->whereHas('journal', fn($q) => $q->where('enabled', true)->where('visible', true))
                         ->with(['authors', 'journal', 'section', 'issue'])
                         ->latest('published_at')
                         ->take(6)
@@ -157,43 +156,36 @@ class PortalController extends Controller
     }
 
     /**
-     * Load navigation menu items for a specific area.
-     */
-    protected function loadNavigationMenu(string $area): \Illuminate\Support\Collection
-    {
-        $menu = \App\Models\NavigationMenu::getMenu($area, null); // null = site-level
-
-        if (!$menu) {
-            return collect();
-        }
-
-        // Load assigned items with their menu item data
-        return $menu->assignments()
-            ->with('item')
-            ->whereHas('item', fn($q) => $q->where('is_active', true))
-            ->orderBy('order')
-            ->get()
-            ->map(function ($assignment) {
-                $item = $assignment->item;
-                return (object) [
-                    'label' => $item->title,
-                    'resolved_url' => $item->resolved_url,
-                    'target' => $item->target,
-                    'icon' => $item->icon,
-                    'is_divider' => $item->type === 'divider',
-                ];
-            });
-    }
-
-    /**
      * Handle search from portal.
      */
     public function search(Request $request): View
     {
-        $query = $request->get('q', '');
-        $category = $request->get('category', 'all');
+        $query = trim((string) $request->get('q', ''));
+        $rawCategory = (string) $request->get('category', 'all');
+        $subject = trim((string) $request->get('subject', ''));
         $journalId = $request->get('journal_id', '');
         $sort = $request->get('sort', 'relevance');
+
+        // Support legacy ?category=<subject-slug> links gracefully
+        if (!in_array($rawCategory, ['all', 'journals', 'articles'], true) && $rawCategory !== '') {
+            if ($subject === '') {
+                $subject = $rawCategory;
+            }
+            $category = 'all';
+        } else {
+            $category = $rawCategory !== '' ? $rawCategory : 'all';
+        }
+
+        $subjectCategory = null;
+        $subjectTerm = '';
+        if ($subject !== '') {
+            $subjectCategory = \App\Models\Category::whereNull('journal_id')
+                ->where('slug', $subject)
+                ->first();
+            $subjectTerm = $subjectCategory?->name ?? str_replace(['-', '_'], ' ', $subject);
+        }
+
+        $isPureSubjectBrowse = $subjectTerm !== '' && ($query === '' || strcasecmp($query, $subjectTerm) === 0);
 
         $journals = collect();
         $articles = collect();
@@ -207,20 +199,35 @@ class PortalController extends Controller
                 ->get();
         });
 
-        // Load all active journals for the filter sidebar
+        // Load all active & visible journals for the filter sidebar
         $filterJournals = Journal::where('enabled', true)
+            ->where('visible', true)
             ->withCount(['submissions as published_count' => fn($q) => $q->where('status', Submission::STATUS_PUBLISHED)])
+            ->orderBy('name')
             ->get();
 
-        if (strlen($query) >= 2 || !empty($category) || !empty($journalId)) {
+        if (strlen($query) >= 2 || $subjectTerm !== '' || !empty($category) || !empty($journalId)) {
             // 1. Search Journals (only if category is 'all' or 'journals')
             if ($category === 'all' || $category === 'journals') {
                 $journals = Journal::where('enabled', true)
-                    ->when($query, function ($q) use ($query) {
+                    ->where('visible', true)
+                    ->when($query && !$isPureSubjectBrowse, function ($q) use ($query) {
                         $q->where(function ($sub) use ($query) {
                             $sub->where('name', 'like', "%{$query}%")
                                 ->orWhere('abbreviation', 'like', "%{$query}%")
                                 ->orWhere('description', 'like', "%{$query}%");
+                        });
+                    })
+                    ->when($subjectTerm !== '', function ($q) use ($subject, $subjectTerm) {
+                        $q->where(function ($sub) use ($subject, $subjectTerm) {
+                            $sub->where('name', 'like', "%{$subjectTerm}%")
+                                ->orWhere('abbreviation', 'like', "%{$subjectTerm}%")
+                                ->orWhere('description', 'like', "%{$subjectTerm}%")
+                                ->orWhere('search_description', 'like', "%{$subjectTerm}%")
+                                ->orWhereHas('categories', function ($catQ) use ($subject, $subjectTerm) {
+                                    $catQ->where('slug', $subject)
+                                        ->orWhere('name', 'like', "%{$subjectTerm}%");
+                                });
                         });
                     })
                     ->withCount(['submissions' => fn($q) => $q->where('status', Submission::STATUS_PUBLISHED)])
@@ -231,16 +238,37 @@ class PortalController extends Controller
             // 2. Search Articles (only if category is 'all' or 'articles')
             if ($category === 'all' || $category === 'articles') {
                 $articlesQuery = Submission::where('status', Submission::STATUS_PUBLISHED)
-                    ->when($query, function ($q) use ($query) {
+                    ->whereHas('journal', fn($q) => $q->where('enabled', true)->where('visible', true))
+                    ->when($query && !$isPureSubjectBrowse, function ($q) use ($query) {
                         $q->where(function ($sub) use ($query) {
                             $sub->where('title', 'like', "%{$query}%")
                                 ->orWhere('abstract', 'like', "%{$query}%")
-                                ->orWhereHas('keywords', function($kw) use ($query) {
+                                ->orWhereHas('keywords', function ($kw) use ($query) {
                                     $kw->where('content', 'like', "%{$query}%");
                                 })
-                                ->orWhereHas('authors', function($auth) use ($query) {
+                                ->orWhereHas('authors', function ($auth) use ($query) {
                                     $auth->where('given_name', 'like', "%{$query}%")
                                         ->orWhere('family_name', 'like', "%{$query}%");
+                                });
+                        });
+                    })
+                    ->when($subjectTerm !== '', function ($q) use ($subject, $subjectTerm) {
+                        $q->where(function ($sub) use ($subject, $subjectTerm) {
+                            $sub->where('title', 'like', "%{$subjectTerm}%")
+                                ->orWhere('abstract', 'like', "%{$subjectTerm}%")
+                                ->orWhereHas('keywords', function ($kw) use ($subjectTerm) {
+                                    $kw->where('content', 'like', "%{$subjectTerm}%");
+                                })
+                                ->orWhereHas('section', function ($sec) use ($subjectTerm) {
+                                    $sec->where('title', 'like', "%{$subjectTerm}%");
+                                })
+                                ->orWhereHas('journal', function ($jq) use ($subject, $subjectTerm) {
+                                    $jq->where('name', 'like', "%{$subjectTerm}%")
+                                        ->orWhere('description', 'like', "%{$subjectTerm}%")
+                                        ->orWhereHas('categories', function ($catQ) use ($subject, $subjectTerm) {
+                                            $catQ->where('slug', $subject)
+                                                ->orWhere('name', 'like', "%{$subjectTerm}%");
+                                        });
                                 });
                         });
                     })
@@ -263,7 +291,7 @@ class PortalController extends Controller
         $settings = SiteContent::getAll();
 
         return view('site.search', compact(
-            'query', 'journals', 'articles', 'category', 'sort', 
+            'query', 'journals', 'articles', 'category', 'subject', 'sort',
             'journalId', 'settings', 'popularKeywords', 'filterJournals'
         ));
     }
@@ -334,13 +362,14 @@ class PortalController extends Controller
      */
     public function about(): View
     {
-
         // Merge with site settings (for about_content from SiteSetting)
         $siteSettings = (object) [
             'about_content' => Settings::site('about_content', ''),
         ];
 
-        return view('site.about', compact('siteSettings'));
+        $settings = SiteContent::getAll();
+
+        return view('site.about', compact('siteSettings', 'settings'));
     }
 
     /**

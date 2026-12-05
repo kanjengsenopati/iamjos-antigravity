@@ -39,7 +39,7 @@
     <meta name="twitter:description" content="{{ $settings['site_description'] ?? Settings::site('site_intro', '') }}">
     <meta name="twitter:image" content="{{ asset('assets/media/logos/logo.webp') }}">
 
-    {{-- Fonts (Taylor & Francis Editorial Crisp: Open Sans + Merriweather) --}}
+    {{-- Fonts (Editorial Crisp: Open Sans + Merriweather) --}}
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=open-sans:400,500,600,700&family=merriweather:400,700&display=swap" rel="stylesheet">
 
@@ -71,9 +71,17 @@
 
 <body class="tf-public antialiased bg-white text-[#333333]">
     {{-- ============================================ --}}
-    {{-- DYNAMIC NAVIGATION BAR --}}
+    {{-- DYNAMIC NAVIGATION BAR & BREADCRUMB --}}
     {{-- ============================================ --}}
-    <x-site.navbar :primaryMenu="$primaryMenu ?? null" :userMenu="$userMenu ?? null" :settings="$settings ?? []" />
+    @php
+        $portalPageTitle = trim((string) $__env->yieldContent('breadcrumb_title', $__env->yieldContent('title', '')));
+    @endphp
+    <x-site.navbar
+        :primaryMenu="$primaryMenu ?? null"
+        :isCustomPrimaryMenu="$isCustomPrimaryMenu ?? false"
+        :userMenu="$userMenu ?? null"
+        :settings="$settings ?? []"
+        :pageTitle="$portalPageTitle" />
 
     {{-- ============================================ --}}
     {{-- MAIN CONTENT --}}

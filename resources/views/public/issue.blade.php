@@ -40,16 +40,6 @@
         <!-- Issue Info & Table of Contents -->
         <div class="lg:col-span-3 space-y-6 min-w-0">
             <div>
-                <nav class="text-xs text-[#555555] mb-3 flex items-center gap-1.5">
-                    <a href="{{ route('journal.public.home', ['journal' => $journal->slug]) }}"
-                        class="tf-link">{{ __('Home') }}</a>
-                    <span>/</span>
-                    <a href="{{ route('journal.public.archives', ['journal' => $journal->slug]) }}"
-                        class="tf-link">{{ __('Archives') }}</a>
-                    <span>/</span>
-                    <span class="text-[#222222] font-medium truncate">{{ $issue->display_title }}</span>
-                </nav>
-
                 {{-- PREVIEW MODE BANNER (OJS STYLE) --}}
                 @if (request()->has('preview') || request()->boolean('preview') || !empty($isPreview) || !$issue->is_published)
                     <div class="p-3.5 rounded-[3px] bg-[#FDF8EC] border border-[#E8D39E] border-l-[3px] border-l-[#D94E1F] text-[#222222] flex items-start gap-3 mb-5">
@@ -83,7 +73,7 @@
                 @endif
 
                 <div class="flex flex-wrap items-center gap-3 text-xs text-[#555555] pb-4 border-b border-[#DCDCDC]">
-                    <span><strong class="text-[#222222]">{{ __('Published') }}:</strong> {{ $issue->published_at?->format('Y-m-d') }}</span>
+                    <span><strong class="text-[#222222]">{{ __('Published') }}:</strong> {{ $issue->published_at?->format('d-M-Y') }}</span>
                     <span class="text-[#CCCCCC]">|</span>
                     <span><strong class="text-[#222222]">{{ $articles->count() }}</strong> {{ __('Articles') }}</span>
                 </div>

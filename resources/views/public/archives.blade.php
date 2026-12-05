@@ -3,16 +3,6 @@
 <x-layouts.public :journal="$journal" :settings="$settings" :title="$title">
 
     <div>
-        {{-- BREADCRUMB --}}
-        <nav class="text-xs text-[#555555] mb-3 flex items-center gap-1.5">
-            <a href="{{ route('journal.public.home', $journal->slug) }}"
-               class="tf-link">
-                {{ __('Home') }}
-            </a>
-            <span>/</span>
-            <span class="text-[#222222] font-medium">{{ __('Archives') }}</span>
-        </nav>
-
         {{-- PAGE TITLE --}}
         <div class="tf-section-header">
             <h1 class="tf-h1">
@@ -60,7 +50,7 @@
                             <div class="text-xs text-[#555555] mb-3">
                                 Vol. {{ $issue->volume }}, No. {{ $issue->number }} ({{ $issue->year }})
                                 @if($issue->published_at)
-                                    &middot; {{ __('Published') }}: {{ $issue->published_at->format('Y-m-d') }}
+                                    &middot; {{ __('Published') }}: {{ $issue->published_at->format('d-M-Y') }}
                                 @endif
                             </div>
 

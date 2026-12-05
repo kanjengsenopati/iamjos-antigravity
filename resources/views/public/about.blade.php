@@ -1,28 +1,27 @@
 @php $title = __('About the Journal'); @endphp
 
 <x-layouts.public :journal="$journal" :settings="$settings" :title="$title">
+    <div>
+        <div class="tf-section-header">
+            <h1 class="tf-h1">{{ __('About the Journal') }}</h1>
+        </div>
 
-    <section class="bg-white">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-            <h1 class="text-3xl font-bold text-gray-900 mb-8">{{ __('About the Journal') }}</h1>
+        {{-- About Content (HTML from Settings) --}}
+        @php
+            $aboutContent = $about ?? $journal->settings['masthead']['about'] ?? '';
+        @endphp
 
-            {{-- About Content (HTML from Settings) --}}
-            @php
-                $aboutContent = $about ?? $journal->settings['masthead']['about'] ?? '';
-            @endphp
-            @if(!empty($aboutContent))
-            <div class="prose prose-lg max-w-none mb-12">
-                {!! clean($aboutContent) !!}
-            </div>
-            @else
-            {{-- No custom about content set --}}
-            <div class="text-center py-12">
-                <div class="text-gray-500">
-                    <i class="fa-solid fa-info-circle text-4xl mb-4"></i>
-                    <p>{{ __('About content has not been configured yet.') }}</p>
+        @if(!empty($aboutContent))
+            <div class="tf-card p-6 sm:p-8">
+                <div class="prose prose-sm sm:prose-base max-w-none text-[#333333] leading-relaxed">
+                    {!! clean($aboutContent) !!}
                 </div>
             </div>
-            @endif
-        </div>
-    </section>
+        @else
+            <div class="bg-[#F4F4F4] border border-[#DCDCDC] rounded-[3px] p-8 text-center">
+                <i class="fa-solid fa-circle-info text-3xl text-[#777777] mb-3"></i>
+                <p class="text-sm text-[#555555]">{{ __('About content has not been configured yet.') }}</p>
+            </div>
+        @endif
+    </div>
 </x-layouts.public>

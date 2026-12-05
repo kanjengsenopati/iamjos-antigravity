@@ -1,11 +1,15 @@
 /* ==========================================================================
-   IamJOS Public & Portal UI — Taylor & Francis Online Editorial Crisp System
+   IamJOS Public & Portal UI — Editorial Crisp System
    Scoped under .tf-public so Dashboard / Editorial / Admin layouts are 100% isolated.
    ========================================================================== */
 
 .tf-public {
     --tf-primary: #10147E;
     --tf-primary-hover: #0A0D5C;
+    --tf-navy: #10147E;
+    --tf-navy-dark: #0A0D5C;
+    --tf-action: #006DB6;
+    --tf-action-hover: #005596;
     --tf-link: #005596;
     --tf-link-hover: #003B6F;
     --tf-tint: #EEF4FA;
@@ -70,7 +74,253 @@
     text-decoration: underline;
 }
 
-/* Buttons — Crisp 3px Radius, Flat Solid & Outline (No Gradients/Glow) */
+/* ==========================================================================
+   3-Layer Header + Journal Banner Band
+   ========================================================================== */
+
+/* Layer 1: Main Top Bar */
+.tf-public .tf-main-bar {
+    background-color: #FFFFFF;
+    border-bottom: 1px solid var(--tf-border);
+    position: relative;
+    z-index: 40;
+}
+
+.tf-public .tf-main-bar-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.5rem 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--tf-ink);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 140ms ease;
+    cursor: pointer;
+}
+
+.tf-public .tf-main-bar-link:hover {
+    color: var(--tf-link);
+    text-decoration: none;
+}
+
+/* Layer 2: Breadcrumb Bar */
+.tf-public .tf-breadcrumb-bar {
+    background-color: var(--tf-navy);
+    color: #FFFFFF;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.tf-public .tf-breadcrumb-link {
+    color: rgba(255, 255, 255, 0.88);
+    text-decoration: none;
+    transition: color 140ms ease;
+}
+
+.tf-public .tf-breadcrumb-link:hover {
+    color: #FFFFFF;
+    text-decoration: underline;
+}
+
+/* Layer 3: Journal Banner Band */
+.tf-public .tf-banner-band {
+    background-color: var(--tf-band);
+    border-bottom: 1px solid var(--tf-border);
+}
+
+.tf-public .tf-banner-band.has-cover-bg {
+    background-color: #141926;
+    color: #FFFFFF;
+}
+
+/* Layer 4: Second Top Bar */
+.tf-public .tf-second-bar {
+    background-color: var(--tf-navy);
+    color: #FFFFFF;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    position: relative;
+    z-index: 30;
+}
+
+.tf-public .tf-second-bar-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.7rem 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #FFFFFF;
+    border-bottom: 3px solid transparent;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: border-color 140ms ease, opacity 140ms ease;
+    cursor: pointer;
+}
+
+.tf-public .tf-second-bar-item:hover,
+.tf-public .tf-second-bar-item.is-active {
+    border-bottom-color: #FFFFFF;
+    color: #FFFFFF;
+    text-decoration: none;
+}
+
+/* Shared Dropdown Panels */
+.tf-public .tf-dropdown-panel {
+    position: absolute;
+    margin-top: 0.25rem;
+    background-color: #FFFFFF;
+    color: var(--tf-ink);
+    border: 1px solid var(--tf-border);
+    border-radius: 3px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    padding: 0.25rem 0;
+    z-index: 50;
+}
+
+.tf-public .tf-dropdown-header {
+    padding: 0.5rem 0.875rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--tf-muted);
+    background-color: var(--tf-band);
+    border-bottom: 1px solid var(--tf-border-soft);
+}
+
+.tf-public .tf-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.5rem 0.875rem;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--tf-ink);
+    text-decoration: none;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+
+.tf-public .tf-dropdown-item:hover {
+    background-color: #F4F6F9;
+    color: var(--tf-link);
+    text-decoration: none;
+}
+
+/* Integrated Banner Search */
+.tf-public .tf-search-group {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    background-color: #FFFFFF;
+    border: 1px solid #BDBDBD;
+    border-radius: 3px;
+    overflow: hidden;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.tf-public .tf-search-group:focus-within {
+    border-color: var(--tf-action);
+    box-shadow: 0 0 0 2px rgba(0, 109, 182, 0.16);
+}
+
+.tf-public .tf-search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    background-color: #FFFFFF;
+    color: #222222;
+    border: 0;
+    padding: 0.5625rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.4;
+}
+
+.tf-public .tf-search-input::placeholder {
+    color: #666666;
+}
+
+.tf-public .tf-search-input:focus {
+    outline: none;
+}
+
+.tf-public .tf-search-select {
+    background-color: #FFFFFF;
+    color: #222222;
+    border: 0;
+    border-left: 1px solid var(--tf-border);
+    padding: 0.5625rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tf-public .tf-search-select:focus {
+    outline: none;
+}
+
+.tf-public .tf-search-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    background-color: var(--tf-action);
+    color: #FFFFFF;
+    border: 0;
+    padding: 0 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 140ms ease;
+}
+
+.tf-public .tf-search-submit:hover {
+    background-color: var(--tf-action-hover);
+}
+
+/* Share Button & Popover */
+.tf-public .tf-share-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    background-color: var(--tf-action);
+    color: #FFFFFF;
+    border: 1px solid var(--tf-action);
+    border-radius: 3px;
+    padding: 0.4375rem 0.875rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.tf-public .tf-share-btn:hover {
+    background-color: var(--tf-action-hover);
+    border-color: var(--tf-action-hover);
+}
+
+.tf-public .tf-share-popover {
+    position: absolute;
+    right: 0;
+    margin-top: 0.375rem;
+    width: 14rem;
+    background-color: #FFFFFF;
+    color: var(--tf-ink);
+    border: 1px solid var(--tf-border);
+    border-radius: 3px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+    padding: 0.25rem 0;
+    z-index: 50;
+    text-align: left;
+}
+
+/* ==========================================================================
+   Buttons — Crisp 3px Radius, Flat Solid & Outline (No Gradients/Glow)
+   ========================================================================== */
 .tf-public .tf-btn-primary {
     display: inline-flex;
     align-items: center;
@@ -132,7 +382,7 @@
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.25;
-    padding: 0.3125rem 0.625rem;
+    padding: 0.375rem 0.75rem;
     text-decoration: none;
     transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
     cursor: pointer;
@@ -197,7 +447,9 @@
     margin: 0;
 }
 
-/* Right Sidebar Menu (T&F /journals/gacr20 Signature Style) */
+/* ==========================================================================
+   Right Sidebar Menu & Custom Menu Block Transformations
+   ========================================================================== */
 .tf-public .tf-sidebar-menu {
     background-color: var(--tf-surface);
     border: 1px solid var(--tf-border);
@@ -220,6 +472,7 @@
     border-bottom: 1px solid var(--tf-border-soft);
     text-decoration: none;
     transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    cursor: pointer;
 }
 
 .tf-public .tf-sidebar-item:last-child {
@@ -245,34 +498,263 @@
     color: var(--tf-body);
 }
 
-/* Custom HTML blocks rendered inside sidebar: style links & lists cleanly */
-.tf-public .tf-sidebar-prose a {
+/* ISSN Metadata Cards inside Enhanced Custom Sidebar Blocks */
+.tf-public .tf-sidebar-issn-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-bottom: 0.75rem;
+}
+
+.tf-public .tf-sidebar-issn-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border: 1px solid var(--tf-border);
+    border-left: 3px solid var(--tf-primary);
+    border-radius: 3px;
+    padding: 8px 12px;
+    background-color: #FFFFFF;
+    font-size: 0.78125rem;
+    line-height: 1.35;
+    margin: 0 0 0.45rem 0;
+}
+
+.tf-public .tf-sidebar-issn-card:last-child {
+    margin-bottom: 0;
+}
+
+.tf-public .tf-sidebar-issn-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-weight: 700;
+    color: var(--tf-ink);
+    white-space: nowrap;
+}
+
+.tf-public .tf-sidebar-issn-val,
+.tf-public .tf-sidebar-issn-value {
+    font-weight: 600;
+    color: var(--tf-body);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+/* CTA Button inside Enhanced Custom Sidebar Blocks */
+.tf-public .tf-sidebar-cta-wrap {
+    margin-bottom: 0.75rem;
+}
+
+.tf-public .tf-sidebar-cta-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    background-color: var(--tf-primary);
+    color: #FFFFFF !important;
+    border: 1px solid var(--tf-primary);
+    border-radius: 3px;
+    padding: 9px 12px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none !important;
+    transition: filter 140ms ease;
+}
+
+.tf-public .tf-sidebar-cta-btn:hover {
+    filter: brightness(0.9);
+    color: #FFFFFF !important;
+    text-decoration: none !important;
+}
+
+.tf-public .tf-sidebar-cta-btn .tf-sidebar-svg-icon {
+    color: currentColor;
+}
+
+/* Vertical Menu Links inside Enhanced Custom Sidebar Blocks */
+.tf-public .tf-sidebar-custom-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--tf-border-soft);
+    color: var(--tf-ink) !important;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.4;
+    text-decoration: none !important;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+
+.tf-public .tf-sidebar-custom-link:hover {
+    background-color: #F4F6F9;
+    color: var(--tf-link) !important;
+    text-decoration: none !important;
+}
+
+.tf-public .tf-sidebar-link-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.tf-public .tf-sidebar-svg-icon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    color: var(--tf-primary);
+}
+
+/* Compact Prose Overrides for DB Custom Sidebar Blocks */
+.tf-public .tf-sidebar-prose {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--tf-body);
+}
+
+.tf-public .tf-sidebar-prose > :first-child {
+    margin-top: 0;
+}
+
+.tf-public .tf-sidebar-prose > :last-child {
+    margin-bottom: 0;
+}
+
+.tf-public .tf-sidebar-prose p {
+    margin-top: 0;
+    margin-bottom: 0.5rem;
+    line-height: 1.5;
+}
+
+.tf-public .tf-sidebar-prose h1,
+.tf-public .tf-sidebar-prose h2,
+.tf-public .tf-sidebar-prose h3,
+.tf-public .tf-sidebar-prose h4 {
+    margin-top: 0.75rem;
+    margin-bottom: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--tf-ink);
+}
+
+.tf-public .tf-sidebar-prose .rounded-3xl,
+.tf-public .tf-sidebar-prose .rounded-2xl,
+.tf-public .tf-sidebar-prose .rounded-xl {
+    border-radius: 3px;
+}
+
+.tf-public .tf-sidebar-prose a:not(.tf-sidebar-cta-btn):not(.tf-sidebar-custom-link) {
     color: var(--tf-link);
     text-decoration: none;
 }
 
-.tf-public .tf-sidebar-prose a:hover {
+.tf-public .tf-sidebar-prose a:not(.tf-sidebar-cta-btn):not(.tf-sidebar-custom-link):hover {
     color: var(--tf-link-hover);
     text-decoration: underline;
 }
 
-.tf-public .tf-sidebar-prose ul {
+.tf-public .tf-sidebar-prose ul,
+.tf-public .tf-sidebar-prose ol {
     list-style: none;
     padding-left: 0;
     margin: 0;
 }
 
-.tf-public .tf-sidebar-prose ul li {
-    padding: 0.375rem 0;
-    border-bottom: 1px solid var(--tf-border-soft);
+.tf-public .tf-sidebar-prose ul li,
+.tf-public .tf-sidebar-prose ol li {
+    padding: 0;
     margin-bottom: 0;
+    border-bottom: 1px solid var(--tf-border-soft);
 }
 
-.tf-public .tf-sidebar-prose ul li:last-child {
+.tf-public .tf-sidebar-prose ul li:last-child,
+.tf-public .tf-sidebar-prose ol li:last-child {
     border-bottom: none;
 }
 
-/* Article Listing Row */
+.tf-public .tf-sidebar-prose li:has(> .tf-sidebar-custom-link),
+.tf-public .tf-sidebar-prose li:has(> .tf-sidebar-cta-btn) {
+    border-bottom: none;
+    padding: 0;
+}
+
+.tf-public .tf-sidebar-prose ul li > a:not(.tf-sidebar-custom-link):not(.tf-sidebar-cta-btn) {
+    display: flex;
+    align-items: center;
+    padding: 0.5rem 0.25rem;
+}
+
+/* ==========================================================================
+   Portal Bands & Cards (Platform Portal Pages)
+   ========================================================================== */
+.tf-public .tf-metrics-strip {
+    background-color: var(--tf-surface);
+    border-bottom: 1px solid var(--tf-border);
+}
+
+.tf-public .tf-metric-box {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--tf-border-soft);
+}
+
+@media (min-width: 768px) {
+    .tf-public .tf-metric-box {
+        border-bottom: none;
+        border-right: 1px solid var(--tf-border-soft);
+    }
+
+    .tf-public .tf-metric-box:last-child {
+        border-right: none;
+    }
+}
+
+.tf-public .tf-subject-tile {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+    background-color: var(--tf-surface);
+    border: 1px solid var(--tf-border);
+    border-radius: 3px;
+    color: var(--tf-ink);
+    text-decoration: none;
+    transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.tf-public .tf-subject-tile:hover {
+    border-color: var(--tf-link);
+    background-color: var(--tf-tint);
+    color: var(--tf-link);
+    text-decoration: none;
+}
+
+.tf-public .tf-cta-band {
+    background-color: var(--tf-navy);
+    color: #FFFFFF;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.tf-public .tf-footer {
+    background-color: #1E1E1E;
+    color: #CCCCCC;
+    border-top: 1px solid #333333;
+}
+
+/* ==========================================================================
+   Article Listing, Inputs & Horizontal Nav Tabs
+   ========================================================================== */
 .tf-public .tf-article-row {
     padding-top: 1.125rem;
     padding-bottom: 1.125rem;
@@ -283,7 +765,6 @@
     padding-top: 0.25rem;
 }
 
-/* Inputs */
 .tf-public .tf-input {
     background-color: #FFFFFF;
     border: 1px solid #CCCCCC;
@@ -300,7 +781,6 @@
     box-shadow: 0 0 0 2px rgba(0, 85, 150, 0.12);
 }
 
-/* Horizontal Journal Nav Tabs */
 .tf-public .tf-nav-tab {
     display: inline-flex;
     align-items: center;
@@ -313,11 +793,13 @@
     text-decoration: none;
     white-space: nowrap;
     transition: color 140ms ease, border-color 140ms ease;
+    cursor: pointer;
 }
 
 .tf-public .tf-nav-tab:hover {
     color: var(--tf-link);
     border-bottom-color: var(--tf-border);
+    text-decoration: none;
 }
 
 .tf-public .tf-nav-tab.is-active {

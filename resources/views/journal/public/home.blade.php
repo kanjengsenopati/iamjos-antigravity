@@ -99,7 +99,7 @@
                                 @if ($currentIssue->published_at)
                                     <p>
                                         <strong class="text-[#222222]">{{ __('Published') }}:</strong>
-                                        {{ $currentIssue->published_at->format('Y-m-d') }}
+                                        {{ $currentIssue->published_at->format('d-M-Y') }}
                                     </p>
                                 @endif
 
@@ -217,12 +217,14 @@
                                     <span class="tf-badge-oa mb-2">{{ __('Important') }}</span>
                                 @endif
                                 <p class="text-xs text-[#555555] mb-1.5">
-                                    {{ \Carbon\Carbon::parse($announcement->created_at)->format('M d, Y') }}
+                                    {{ \Carbon\Carbon::parse($announcement->published_at ?? $announcement->created_at)->format('d-M-Y') }}
                                 </p>
-                                <h3 class="text-base font-semibold text-slate-900 mb-2 line-clamp-2">
-                                    {{ $announcement->title }}
+                                <h3 class="text-base font-semibold text-[#222222] mb-2 line-clamp-2">
+                                    <a href="{{ route('journal.announcement.show', ['journal' => $journal->slug, 'id' => $announcement->id]) }}" class="tf-link">
+                                        {{ $announcement->title }}
+                                    </a>
                                 </h3>
-                                <p class="text-sm text-slate-600 line-clamp-3 text-justify">
+                                <p class="text-sm text-[#555555] line-clamp-3">
                                     {{ Str::limit($announcement->excerpt ?? strip_tags($announcement->content ?? ''), 120) }}
                                 </p>
                             </div>

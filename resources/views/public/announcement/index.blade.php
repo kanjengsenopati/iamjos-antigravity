@@ -1,67 +1,73 @@
-@php $title = 'Announcements'; @endphp
+@php $title = __('Announcements'); @endphp
 
 <x-layouts.public :journal="$journal" :settings="$settings" :title="$title">
-
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div class="mb-8 border-b border-gray-200 pb-4">
-            <h1 class="text-3xl font-bold text-gray-900">Announcements</h1>
-            
-            {{-- Journal Introduction --}}
-            @if($journal->announcements_introduction)
-                <div class="mt-4 prose max-w-none text-gray-700">
-                    {!! clean($journal->announcements_introduction) !!}
-                </div>
-            @endif
+    <div>
+        <div class="tf-section-header">
+            <h1 class="tf-h1">{{ __('Announcements') }}</h1>
+            <span class="text-xs text-[#555555]">{{ $announcements->total() }} {{ __('items') }}</span>
         </div>
 
+        {{-- Journal Introduction --}}
+        @if($journal->announcements_introduction)
+            <div class="mb-6 prose prose-sm max-w-none text-[#333333] leading-relaxed">
+                {!! clean($journal->announcements_introduction) !!}
+            </div>
+        @endif
+
         @if($announcements->isEmpty())
-            <div class="bg-blue-50 border-l-4 border-blue-400 p-4">
-                <div class="flex">
-                    <div class="flex-shrink-0">
-                        <i class="fa-solid fa-info-circle text-blue-400"></i>
-                    </div>
-                    <div class="ml-3">
-                        <p class="text-sm text-blue-700">
-                            No announcements have been published.
-                        </p>
-                    </div>
+            <div class="bg-[#F4F4F4] border border-[#DCDCDC] border-l-[3px] border-l-[var(--tf-primary)] rounded-[3px] p-5">
+                <div class="flex items-start gap-3">
+                    <i class="fa-solid fa-circle-info text-[var(--tf-primary)] mt-0.5 shrink-0"></i>
+                    <p class="text-sm text-[#333333]">
+                        {{ __('No announcements have been published.') }}
+                    </p>
                 </div>
             </div>
         @else
-            <div class="grid gap-6">
+            <div class="space-y-4">
                 @foreach($announcements as $announcement)
-                    <div class="bg-white rounded-lg shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow">
-                        <div class="p-6">
-                            <div class="flex items-center text-sm text-gray-500 mb-2">
-                                <span class="flex items-center">
-                                    <i class="fa-regular fa-calendar mr-1"></i>
-                                    {{ $announcement->published_at ? $announcement->published_at->format('F d, Y') : $announcement->created_at->format('F d, Y') }}
-                                </span>
-                            </div>
-
-                            <a href="{{ route('journal.announcement.show', ['journal' => $journal->slug, 'id' => $announcement->id]) }}" class="block mt-2">
-                                <h2 class="text-xl font-semibold text-gray-900 hover:text-indigo-600 transition-colors">
-                                    {{ $announcement->title }}
-                                </h2>
-                            </a>
-                            
-                            <div class="mt-3 text-base text-gray-600 line-clamp-3">
-                                {!! clean(strip_tags($announcement->excerpt ?? $announcement->content)) !!}
-                            </div>
-                            
-                            <div class="mt-4">
-                                <a href="{{ route('journal.announcement.show', ['journal' => $journal->slug, 'id' => $announcement->id]) }}" class="text-indigo-600 hover:text-indigo-500 font-medium text-sm flex items-center">
-                                    Read more <i class="fa-solid fa-arrow-right ml-1 text-xs"></i>
-                                </a>
-                            </div>
+                    @php
+                        $announcementDate = $announcement->published_at ?? $announcement->created_at;
+                    @endphp
+                    <article class="tf-card p-5 {{ $announcement->is_urgent ? 'border-l-[3px] border-l-[#D94E1F] bg-[#FDF8EC]/40' : '' }}">
+                        <div class="flex flex-wrap items-center gap-2 text-xs text-[#555555] mb-2">
+                            @if($announcement->is_urgent)
+                                <span class="tf-badge-oa">{{ __('Important') }}</span>
+                            @endif
+                            <span class="inline-flex items-center gap-1.5">
+                                <i class="fa-regular fa-calendar text-[#555555]"></i>
+                                <time datetime="{{ $announcementDate?->toDateString() }}">
+                                    {{ $announcementDate?->format('d-M-Y') }}
+                                </time>
+                            </span>
                         </div>
-                    </div>
+
+                        <h2 class="text-lg font-bold leading-snug mb-2">
+                            <a href="{{ route('journal.announcement.show', ['journal' => $journal->slug, 'id' => $announcement->id]) }}"
+                               class="tf-link tf-serif">
+                                {{ $announcement->title }}
+                            </a>
+                        </h2>
+
+                        <p class="text-sm text-[#333333] leading-relaxed line-clamp-3 mb-3">
+                            {!! clean(strip_tags($announcement->excerpt ?? $announcement->content)) !!}
+                        </p>
+
+                        <div>
+                            <a href="{{ route('journal.announcement.show', ['journal' => $journal->slug, 'id' => $announcement->id]) }}"
+                               class="tf-btn-utility">
+                                {{ __('Read more') }} &rarr;
+                            </a>
+                        </div>
+                    </article>
                 @endforeach
             </div>
 
-            <div class="mt-8">
-                {{ $announcements->links() }}
-            </div>
+            @if($announcements->hasPages())
+                <div class="mt-8 pt-4 border-t border-[#DCDCDC]">
+                    {{ $announcements->links() }}
+                </div>
+            @endif
         @endif
     </div>
-</x-public-layout>
+</x-layouts.public>

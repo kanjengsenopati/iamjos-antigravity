@@ -1,143 +1,299 @@
 {{--
-Dynamic Portal Navigation Component (OJS 3.3 Style)
+    Dynamic Portal Navigation Component (Editorial Crisp 2-Layer Portal Header: Main Top Bar + Deep Navy Breadcrumb Bar)
 --}}
-@props(['primaryMenu' => null, 'userMenu' => null, 'settings' => []])
+@props([
+    'primaryMenu' => null,
+    'isCustomPrimaryMenu' => false,
+    'userMenu' => null,
+    'settings' => [],
+    'journal' => null,
+    'pageTitle' => null,
+    'showBreadcrumb' => true,
+])
 
 @php
     use App\Facades\Settings;
-    // Use passed menu data or fallback to direct queries if not provided
+    use Illuminate\Support\Facades\Cache;
+    use Illuminate\Support\Facades\Storage;
+
+    $settings = is_array($settings) ? $settings : [];
+    $journal = $journal ?? null;
+
     $primaryMenuItems = $primaryMenu ?? collect();
-    $userMenuItems    = $userMenu ?? collect();
-    // Site title dari Settings (SiteSetting table) — lebih reliable dari SiteContent
+    $userMenuItems = $userMenu ?? collect();
+    $hasCustomPrimaryMenu = (bool) ($isCustomPrimaryMenu && $primaryMenuItems->isNotEmpty());
+
     $navSiteTitle = Settings::site('site_title', config('app.name'));
-    $navSiteLogo  = $settings['site_logo'] ?? Settings::site('site_logo');
+    $navSiteLogo = $settings['site_logo'] ?? Settings::site('site_logo');
+    $activeLocale = $currentLocale ?? session('app_locale', app()->getLocale());
+    $isIndonesian = in_array($activeLocale, ['id', 'id_ID'], true);
+
+    try {
+        $navJournals = Cache::remember('portal_navbar_featured_journals', 300, function () {
+            return \App\Models\Journal::where('enabled', true)
+                ->where('visible', true)
+                ->orderBy('name')
+                ->limit(5)
+                ->get(['id', 'name', 'slug', 'abbreviation']);
+        });
+    } catch (\Throwable $e) {
+        $navJournals = collect();
+    }
+
+    $loginUrl = $journal ? route('journal.login', $journal->slug) : route('login');
+    $registerUrl = $journal ? route('journal.register', $journal->slug) : route('register');
+    $submitUrl = $journal ? route('journal.submissions.create', $journal->slug) : route('portal.journals');
+    $resolvedPageTitle = trim((string) ($pageTitle ?? ''));
 @endphp
 
 <div x-data="{ mobileMenuOpen: false }">
-    {{-- Top Utility Bar (T&F Portal Strip) --}}
-    <div class="bg-[#222222] text-[#E5E5E5] text-xs border-b border-[#333333]">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-4">
-            <span class="text-[#CCCCCC] truncate">{{ Settings::site('site_intro', 'Peer-Reviewed Academic Journals') }}</span>
-            <div class="flex items-center gap-4 shrink-0">
-                @guest
-                    <a href="{{ route('login') }}" class="text-[#E5E5E5] hover:text-white hover:underline">{{ __('Log in') }}</a>
-                    <a href="{{ route('register') }}" class="text-[#E5E5E5] hover:text-white hover:underline">{{ __('Register') }}</a>
-                @else
-                    <a href="{{ auth()->user()->hasRole('Super Admin') ? route('admin.site.index') : route('journal.select') }}" class="text-[#E5E5E5] hover:text-white hover:underline">
-                        {{ __('Dashboard') }}
-                    </a>
-                @endguest
-            </div>
-        </div>
-    </div>
-
+    {{-- LAYER 1: MAIN TOP BAR (White #FFFFFF) --}}
     <header class="bg-white border-b border-[#DCDCDC] sticky top-0 z-50">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
- 
-            {{-- LOGO --}}
-            <a href="{{ route('portal.home') }}" class="flex items-center gap-2.5 shrink-0">
-                @if (!empty($navSiteLogo))
-                    <img src="{{ Storage::disk('public')->url($navSiteLogo) }}" class="h-8" alt="{{ $navSiteTitle }}">
-                @elseif($navSiteTitle)
-                    <div class="w-8 h-8 text-white rounded-[3px] flex items-center justify-center font-bold text-sm" style="background-color: var(--tf-primary);">
-                        {{ strtoupper(substr($navSiteTitle, 0, 2)) }}
-                    </div>
-                @else
-                    <div class="w-8 h-8 text-white rounded-[3px] flex items-center justify-center" style="background-color: var(--tf-primary);">
-                        <i class="fa-solid fa-book-open text-xs text-white"></i>
-                    </div>
-                @endif
-                @if($navSiteTitle)
-                <span class="hidden sm:block font-bold text-[#222222] tracking-tight text-base">
-                    {{ $navSiteTitle }}
-                </span>
-                @endif
-            </a>
- 
-            {{-- PRIMARY MENU --}}
-            <nav class="hidden md:flex items-center gap-5">
-                @foreach ($primaryMenuItems as $item)
-                    {{-- DROPDOWN --}}
-                    @if (isset($item->children) && $item->children->isNotEmpty())
-                        <div class="relative" x-data="{ open: false }" @click.outside="open = false">
-                            <button @click="open = !open"
-                                class="tf-nav-tab focus:outline-none">
-                                @if ($item->icon)
-                                    <i class="{{ $item->icon }} text-xs text-[#555555]"></i>
-                                @endif
-                                <span>{{ __($item->label) }}</span>
-                                <i class="fa-solid fa-chevron-down text-[10px] text-[#555555] transition-transform" :class="open && 'rotate-180'"></i>
-                            </button>
- 
-                            <div x-show="open" x-cloak x-transition
-                                class="absolute mt-0.5 w-52 bg-white border border-[#DCDCDC] rounded-[3px] shadow-md py-1 z-50">
-                                @foreach ($item->children as $child)
-                                    <a href="{{ $child->resolved_url }}" target="{{ $child->target }}"
-                                        class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[var(--tf-link)]">
-                                        {{ __($child->label) }}
-                                    </a>
-                                @endforeach
-                            </div>
+
+            {{-- Left: Brand Logo + Primary Navigation --}}
+            <div class="flex items-center gap-6 min-w-0">
+                <a href="{{ route('portal.home') }}" class="flex items-center gap-2.5 shrink-0">
+                    @if (!empty($navSiteLogo))
+                        <img src="{{ Storage::disk('public')->url($navSiteLogo) }}" class="h-8 w-auto object-contain" alt="{{ $navSiteTitle }}">
+                    @elseif($navSiteTitle)
+                        <div class="w-8 h-8 text-white rounded-[3px] flex items-center justify-center font-bold text-sm" style="background-color: var(--tf-primary, #10147E);">
+                            {{ strtoupper(substr($navSiteTitle, 0, 2)) }}
                         </div>
                     @else
-                        {{-- SINGLE LINK --}}
-                        <a href="{{ $item->resolved_url }}" target="{{ $item->target }}"
-                            class="tf-nav-tab {{ request()->url() === $item->resolved_url ? 'is-active' : '' }}">
-                            @if ($item->icon)
-                                <i class="{{ $item->icon }} text-xs opacity-75"></i>
-                            @endif
-                            <span>{{ __($item->label) }}</span>
-                        </a>
+                        <div class="w-8 h-8 text-white rounded-[3px] flex items-center justify-center" style="background-color: var(--tf-primary, #10147E);">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                            </svg>
+                        </div>
                     @endif
-                @endforeach
-            </nav>
- 
-            {{-- USER ACTION --}}
-            <div class="flex items-center gap-3">
+                    @if($navSiteTitle)
+                        <span class="hidden sm:block font-bold text-[#222222] tracking-tight text-[15px] truncate max-w-[200px]">
+                            {{ $navSiteTitle }}
+                        </span>
+                    @endif
+                </a>
+
+                {{-- Desktop Navigation --}}
+                <nav class="hidden md:flex items-center gap-5" aria-label="{{ __('Portal navigation') }}">
+                    @if ($hasCustomPrimaryMenu)
+                        @foreach ($primaryMenuItems as $item)
+                            @if ($item->is_divider ?? false)
+                                <div class="w-px h-4 bg-[#DCDCDC] mx-0.5" aria-hidden="true"></div>
+                            @elseif (isset($item->children) && $item->children->isNotEmpty())
+                                <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                                    <button type="button" @click="open = !open"
+                                        class="tf-nav-tab inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#222222] hover:text-[#005596] py-2 focus:outline-none">
+                                        @if (!empty($item->icon))
+                                            <i class="{{ $item->icon }} text-xs text-[#555555]"></i>
+                                        @endif
+                                        <span>{{ __($item->label) }}</span>
+                                        <svg class="w-3 h-3 text-[#555555] transition-transform duration-150" :class="open && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                        </svg>
+                                    </button>
+
+                                    <div x-show="open" x-cloak x-transition
+                                        class="absolute left-0 mt-0.5 w-60 bg-white border border-[#DCDCDC] rounded-[3px] shadow-md py-1 z-50">
+                                        @foreach ($item->children as $child)
+                                            @if ($child->is_divider ?? false)
+                                                <hr class="my-1 border-[#E5E5E5]">
+                                            @else
+                                                <a href="{{ $child->resolved_url }}" target="{{ $child->target ?? '_self' }}"
+                                                    class="flex items-center gap-2 px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                                    @if (!empty($child->icon))
+                                                        <i class="{{ $child->icon }} text-xs text-[#555555] w-4 text-center"></i>
+                                                    @endif
+                                                    <span>{{ __($child->label) }}</span>
+                                                </a>
+                                            @endif
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @else
+                                <a href="{{ $item->resolved_url }}" target="{{ $item->target ?? '_self' }}"
+                                    class="tf-nav-tab inline-flex items-center gap-1.5 text-[13px] font-semibold {{ request()->url() === $item->resolved_url ? 'is-active text-[#10147E]' : 'text-[#222222] hover:text-[#005596]' }}">
+                                    @if (!empty($item->icon))
+                                        <i class="{{ $item->icon }} text-xs opacity-75"></i>
+                                    @endif
+                                    <span>{{ __($item->label) }}</span>
+                                </a>
+                            @endif
+                        @endforeach
+                    @else
+                        {{-- Default Portal Dropdown: Journals --}}
+                        <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                            <button type="button" @click="open = !open"
+                                class="tf-nav-tab inline-flex items-center gap-1 text-[13px] font-semibold text-[#222222] hover:text-[#005596] focus:outline-none {{ request()->routeIs('portal.journals') ? 'is-active' : '' }}">
+                                <span>{{ __('Journals') }}</span>
+                                <svg class="w-3 h-3 text-[#555555] transition-transform duration-150" :class="open && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                            <div x-show="open" x-cloak x-transition
+                                class="absolute left-0 mt-0.5 w-72 bg-white border border-[#DCDCDC] rounded-[3px] shadow-md py-1.5 z-50">
+                                <a href="{{ route('portal.journals') }}"
+                                    class="block px-3.5 py-2 text-[13px] font-semibold text-[#10147E] hover:bg-[#F4F6F9]">
+                                    {{ __('All Journals') }}
+                                </a>
+                                <a href="{{ route('portal.home') }}"
+                                    class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                    {{ __('Portal Home') }}
+                                </a>
+                                @if ($navJournals->isNotEmpty())
+                                    <hr class="my-1 border-[#E5E5E5]">
+                                    <div class="px-3.5 py-1 text-[11px] font-bold uppercase text-[#555555]">
+                                        {{ __('Active Journals') }}
+                                    </div>
+                                    @foreach ($navJournals as $navJournal)
+                                        <a href="{{ route('journal.public.home', $navJournal->slug) }}"
+                                            class="block px-3.5 py-1.5 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596] truncate"
+                                            title="{{ $navJournal->name }}">
+                                            {{ $navJournal->name }}
+                                        </a>
+                                    @endforeach
+                                    <hr class="my-1 border-[#E5E5E5]">
+                                @endif
+                                <a href="{{ route('portal.journals') }}"
+                                    class="block px-3.5 py-2 text-[12px] font-semibold text-[#005596] hover:bg-[#F4F6F9] hover:underline">
+                                    {{ __('Browse full directory') }} &rarr;
+                                </a>
+                            </div>
+                        </div>
+
+                        {{-- Default Portal Dropdown: Search --}}
+                        <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                            <button type="button" @click="open = !open"
+                                class="tf-nav-tab inline-flex items-center gap-1 text-[13px] font-semibold text-[#222222] hover:text-[#005596] focus:outline-none {{ request()->routeIs('portal.search') ? 'is-active' : '' }}">
+                                <span>{{ __('Search') }}</span>
+                                <svg class="w-3 h-3 text-[#555555] transition-transform duration-150" :class="open && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                            <div x-show="open" x-cloak x-transition
+                                class="absolute left-0 mt-0.5 w-64 bg-white border border-[#DCDCDC] rounded-[3px] shadow-md py-1.5 z-50">
+                                <a href="{{ route('portal.search') }}"
+                                    class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                    {{ __('Search All Journals & Articles') }}
+                                </a>
+                                <a href="{{ route('portal.search', ['category' => 'articles', 'sort' => 'newest']) }}"
+                                    class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                    {{ __('Latest Published Articles') }}
+                                </a>
+                                @if ($journal)
+                                    <hr class="my-1 border-[#E5E5E5]">
+                                    <a href="{{ route('journal.public.search', $journal->slug) }}"
+                                        class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                        {{ __('Search This Journal') }}
+                                    </a>
+                                    <a href="{{ route('journal.public.archives', $journal->slug) }}"
+                                        class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                        {{ __('Browse Archives') }}
+                                    </a>
+                                @endif
+                            </div>
+                        </div>
+
+                        {{-- Default Portal Dropdown: Publish --}}
+                        <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                            <button type="button" @click="open = !open"
+                                class="tf-nav-tab inline-flex items-center gap-1 text-[13px] font-semibold text-[#222222] hover:text-[#005596] focus:outline-none {{ request()->routeIs('portal.about') ? 'is-active' : '' }}">
+                                <span>{{ __('Publish') }}</span>
+                                <svg class="w-3 h-3 text-[#555555] transition-transform duration-150" :class="open && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                            <div x-show="open" x-cloak x-transition
+                                class="absolute left-0 mt-0.5 w-60 bg-white border border-[#DCDCDC] rounded-[3px] shadow-md py-1.5 z-50">
+                                <a href="{{ $submitUrl }}"
+                                    class="block px-3.5 py-2 text-[13px] font-semibold text-[#10147E] hover:bg-[#F4F6F9]">
+                                    {{ __('Submit an Article') }}
+                                </a>
+                                @if ($journal)
+                                    <a href="{{ route('journal.public.author-guidelines', $journal->slug) }}"
+                                        class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                        {{ __('Author Guidelines') }}
+                                    </a>
+                                    <a href="{{ route('journal.info.authors', $journal->slug) }}"
+                                        class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                        {{ __('Information for Authors') }}
+                                    </a>
+                                @endif
+                                <hr class="my-1 border-[#E5E5E5]">
+                                <a href="{{ route('portal.about') }}"
+                                    class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                    {{ __('About Portal') }}
+                                </a>
+                            </div>
+                        </div>
+                    @endif
+                </nav>
+            </div>
+
+            {{-- Right: Locale Switcher + Auth / User Actions + Mobile Toggle --}}
+            <div class="flex items-center gap-3 shrink-0">
+                {{-- Language Switcher (EN | ID) --}}
+                <div class="hidden sm:inline-flex items-center border border-[#DCDCDC] rounded-[3px] text-[11px] font-bold overflow-hidden">
+                    <a href="{{ route('locale.switch', 'en') }}"
+                        class="px-2 py-1 transition-colors {{ !$isIndonesian ? 'bg-[#10147E] text-white' : 'bg-white text-[#555555] hover:bg-[#F4F4F4]' }}">
+                        EN
+                    </a>
+                    <span class="w-px h-4 bg-[#DCDCDC]" aria-hidden="true"></span>
+                    <a href="{{ route('locale.switch', 'id') }}"
+                        class="px-2 py-1 transition-colors {{ $isIndonesian ? 'bg-[#10147E] text-white' : 'bg-white text-[#555555] hover:bg-[#F4F4F4]' }}">
+                        ID
+                    </a>
+                </div>
+
                 @auth
                     {{-- Authenticated User Menu --}}
                     <div class="relative" x-data="{ open: false }" @click.outside="open = false">
-                        <button @click="open = !open"
-                            class="flex items-center gap-2 text-[13px] text-[#222222] hover:text-[var(--tf-link)] transition-colors">
-                            {{-- User Avatar --}}
-                            <div
-                                class="w-7 h-7 rounded-[2px] flex items-center justify-center text-white text-xs font-bold" style="background-color: var(--tf-primary);">
+                        <button type="button" @click="open = !open"
+                            class="flex items-center gap-2 text-[13px] text-[#222222] hover:text-[#005596] transition-colors">
+                            <div class="w-7 h-7 rounded-[2px] flex items-center justify-center text-white text-xs font-bold overflow-hidden" style="background-color: var(--tf-primary, #10147E);">
                                 @if (auth()->user()->avatar)
-                                    <img src="{{ asset(auth()->user()->avatar) }}" alt="{{ auth()->user()->name }}"
-                                        class="w-7 h-7 rounded-[2px] object-cover">
+                                    <img src="{{ asset(auth()->user()->avatar) }}" alt="{{ auth()->user()->name }}" class="w-7 h-7 object-cover">
                                 @else
                                     {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
                                 @endif
                             </div>
-                            {{-- User Name --}}
-                            <span class="hidden lg:block font-semibold">{{ auth()->user()->name }}</span>
-                            {{-- Dropdown Arrow --}}
-                            <i class="fa-solid fa-chevron-down text-[10px] text-[#555555] transition-transform" :class="open && 'rotate-180'"></i>
+                            <span class="hidden lg:block font-semibold max-w-[140px] truncate">{{ auth()->user()->name }}</span>
+                            <svg class="w-3 h-3 text-[#555555] transition-transform" :class="open && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                            </svg>
                         </button>
- 
-                        {{-- Dropdown Menu --}}
+
                         <div x-show="open" x-cloak x-transition
-                            class="absolute right-0 mt-1.5 w-48 bg-white border border-[#DCDCDC] rounded-[3px] shadow-md z-50">
+                            class="absolute right-0 mt-1.5 w-52 bg-white border border-[#DCDCDC] rounded-[3px] shadow-md z-50">
+                            <div class="px-3.5 py-2 border-b border-[#E5E5E5] bg-[#F4F4F4]">
+                                <p class="text-[11px] font-bold uppercase text-[#555555]">{{ __('Signed in as') }}</p>
+                                <p class="text-[13px] font-semibold text-[#222222] truncate">{{ auth()->user()->name }}</p>
+                            </div>
                             <div class="py-1">
                                 <a href="{{ auth()->user()->hasRole('Super Admin') ? route('admin.site.index') : route('journal.select') }}"
-                                    class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[var(--tf-link)]">
-                                    <i class="fa-solid fa-tachometer-alt mr-2 text-[#555555]"></i>
-                                    Dashboard
+                                    class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                    <svg class="w-4 h-4 text-[#555555]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z" />
+                                    </svg>
+                                    <span>{{ __('Dashboard') }}</span>
                                 </a>
-                                <a href="{{ ($j = request()->route('journal') ?? \App\Models\Journal::first()) ? route('journal.profile.edit', $j) : '#' }}"
-                                    class="block px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[var(--tf-link)]">
-                                    <i class="fa-solid fa-user-edit mr-2 text-[#555555]"></i>
-                                    Edit Profile
+                                <a href="{{ route('profile.edit') }}"
+                                    class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-[#222222] hover:bg-[#F4F6F9] hover:text-[#005596]">
+                                    <svg class="w-4 h-4 text-[#555555]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                                    </svg>
+                                    <span>{{ __('Edit Profile') }}</span>
                                 </a>
                                 <hr class="border-[#E5E5E5] my-1">
-                                <a href="{{ route('logout') }}"
-                                    onclick="event.preventDefault(); document.getElementById('logout-form').submit();"
-                                    class="block px-3.5 py-2 text-[13px] text-[#9B1C1C] hover:bg-[#FDF2F2]">
-                                    <i class="fa-solid fa-sign-out-alt mr-2"></i>
-                                    Logout
-                                </a>
-                                <form id="logout-form" action="{{ route('logout') }}" method="POST" class="hidden">
+                                <form action="{{ route('logout') }}" method="POST">
                                     @csrf
+                                    <button type="submit"
+                                        class="w-full text-left flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-[#9B1C1C] hover:bg-[#FDF2F2]">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                                        </svg>
+                                        <span>{{ __('Logout') }}</span>
+                                    </button>
                                 </form>
                             </div>
                         </div>
@@ -145,62 +301,188 @@ Dynamic Portal Navigation Component (OJS 3.3 Style)
                 @else
                     {{-- Guest User Actions --}}
                     @if ($userMenuItems->isNotEmpty())
-                        {{-- Custom User Menu Items --}}
-                        @foreach ($userMenuItems as $item)
-                            <a href="{{ $item->resolved_url }}"
-                                class="hidden md:block tf-link text-[13px] font-semibold">
-                                {{ __($item->label) }}
-                            </a>
-                        @endforeach
+                        <div class="hidden md:flex items-center gap-3">
+                            @foreach ($userMenuItems as $item)
+                                @if ($item->is_divider ?? false)
+                                    <span class="w-px h-3.5 bg-[#DCDCDC]" aria-hidden="true"></span>
+                                @else
+                                    <a href="{{ $item->resolved_url }}" target="{{ $item->target ?? '_self' }}"
+                                        class="tf-link text-[13px] font-semibold">
+                                        {{ __($item->label) }}
+                                    </a>
+                                @endif
+                            @endforeach
+                        </div>
                     @else
-                        {{-- Default Login/Register --}}
-                        <a href="{{ route('login') }}" class="tf-btn-utility hidden sm:inline-flex">{{ __('Login') }}</a>
-                        <a href="{{ route('register') }}" class="tf-btn-primary py-1.5 px-3.5 text-xs">
-                            {{ __('Register') }}
-                        </a>
+                        <div class="hidden sm:flex items-center gap-2 text-[13px]">
+                            <svg class="w-4 h-4 text-[#555555]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                            </svg>
+                            <a href="{{ $loginUrl }}" class="font-semibold text-[#222222] hover:text-[#005596] hover:underline">
+                                {{ __('Login') }}
+                            </a>
+                            <span class="text-[#CCCCCC]" aria-hidden="true">|</span>
+                            <a href="{{ $registerUrl }}" class="font-semibold text-[#005596] hover:text-[#003B6F] hover:underline">
+                                {{ __('Register') }}
+                            </a>
+                        </div>
                     @endif
                 @endauth
- 
-                <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden p-2 border border-[#DCDCDC] rounded-[3px] text-[#222222]">
-                    <i class="fa-solid fa-bars text-base"></i>
+
+                <button type="button" @click="mobileMenuOpen = !mobileMenuOpen"
+                    aria-label="{{ __('Toggle navigation menu') }}"
+                    class="md:hidden p-2 border border-[#DCDCDC] rounded-[3px] text-[#222222] hover:bg-[#F4F4F4]">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                        <path x-show="mobileMenuOpen" x-cloak stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
                 </button>
             </div>
         </div>
     </header>
- 
-    {{-- MOBILE MENU --}}
-    <div x-show="mobileMenuOpen" x-cloak class="md:hidden bg-white border-t">
-        <div class="px-4 py-3 space-y-2">
+
+    {{-- MOBILE DRAWER --}}
+    <div x-show="mobileMenuOpen" x-cloak class="md:hidden bg-white border-b border-[#DCDCDC]">
+        <div class="px-4 py-4 space-y-2">
+            {{-- Quick Search --}}
+            <form action="{{ route('portal.search') }}" method="GET" class="pb-2">
+                <div class="flex items-stretch">
+                    <input type="text" name="q" placeholder="{{ __('Search journals or articles...') }}"
+                        class="tf-input flex-1 rounded-r-none border-r-0 text-[13px]">
+                    <button type="submit" class="tf-btn-primary rounded-l-none px-3.5 text-xs">
+                        {{ __('Search') }}
+                    </button>
+                </div>
+            </form>
+
             {{-- Primary Menu Items --}}
-            @foreach ($primaryMenuItems as $item)
-                @if (isset($item->children) && $item->children->isNotEmpty())
-                    <details>
-                        <summary class="py-2 font-medium cursor-pointer">
+            @if ($hasCustomPrimaryMenu)
+                @foreach ($primaryMenuItems as $item)
+                    @if ($item->is_divider ?? false)
+                        <hr class="border-[#E5E5E5] my-1.5">
+                    @elseif (isset($item->children) && $item->children->isNotEmpty())
+                        <details class="border-b border-[#E5E5E5] py-1.5">
+                            <summary class="py-1.5 text-[13px] font-semibold text-[#222222] cursor-pointer">
+                                {{ __($item->label) }}
+                            </summary>
+                            <div class="ml-3 mt-1 space-y-1">
+                                @foreach ($item->children as $child)
+                                    @if ($child->is_divider ?? false)
+                                        <hr class="border-[#E5E5E5] my-1">
+                                    @else
+                                        <a href="{{ $child->resolved_url }}" target="{{ $child->target ?? '_self' }}"
+                                            class="block py-1.5 text-[13px] text-[#555555] hover:text-[#005596]">
+                                            {{ __($child->label) }}
+                                        </a>
+                                    @endif
+                                @endforeach
+                            </div>
+                        </details>
+                    @else
+                        <a href="{{ $item->resolved_url }}" target="{{ $item->target ?? '_self' }}"
+                            class="block py-2 text-[13px] font-semibold text-[#222222] border-b border-[#E5E5E5]">
                             {{ __($item->label) }}
-                        </summary>
-                        <div class="ml-4">
-                            @foreach ($item->children as $child)
-                                <a href="{{ $child->resolved_url }}" class="block py-1 text-slate-600">
-                                    {{ __($child->label) }}
-                                </a>
-                            @endforeach
-                        </div>
-                    </details>
+                        </a>
+                    @endif
+                @endforeach
+            @else
+                <a href="{{ route('portal.home') }}" class="block py-2 text-[13px] font-semibold text-[#222222] border-b border-[#E5E5E5]">{{ __('Portal Home') }}</a>
+                <a href="{{ route('portal.journals') }}" class="block py-2 text-[13px] font-semibold text-[#222222] border-b border-[#E5E5E5]">{{ __('All Journals') }}</a>
+                <a href="{{ route('portal.search') }}" class="block py-2 text-[13px] font-semibold text-[#222222] border-b border-[#E5E5E5]">{{ __('Search') }}</a>
+                <a href="{{ route('portal.about') }}" class="block py-2 text-[13px] font-semibold text-[#222222] border-b border-[#E5E5E5]">{{ __('About') }}</a>
+            @endif
+
+            {{-- Locale Switcher (Mobile) --}}
+            <div class="flex items-center justify-between pt-2">
+                <span class="text-xs font-semibold text-[#555555]">{{ __('Language') }}</span>
+                <div class="inline-flex items-center border border-[#DCDCDC] rounded-[3px] text-xs font-bold overflow-hidden">
+                    <a href="{{ route('locale.switch', 'en') }}" class="px-2.5 py-1 {{ !$isIndonesian ? 'bg-[#10147E] text-white' : 'bg-white text-[#555555]' }}">EN</a>
+                    <a href="{{ route('locale.switch', 'id') }}" class="px-2.5 py-1 {{ $isIndonesian ? 'bg-[#10147E] text-white' : 'bg-white text-[#555555]' }}">ID</a>
+                </div>
+            </div>
+
+            {{-- Auth Actions (Mobile) --}}
+            @auth
+                <hr class="border-[#E5E5E5] my-2">
+                <a href="{{ auth()->user()->hasRole('Super Admin') ? route('admin.site.index') : route('journal.select') }}"
+                    class="block py-2 text-[13px] font-semibold text-[#222222] hover:text-[#005596]">
+                    {{ __('Dashboard') }}
+                </a>
+                <a href="{{ route('profile.edit') }}"
+                    class="block py-2 text-[13px] font-semibold text-[#222222] hover:text-[#005596]">
+                    {{ __('Edit Profile') }}
+                </a>
+                <form action="{{ route('logout') }}" method="POST" class="pt-1">
+                    @csrf
+                    <button type="submit" class="w-full text-left py-2 text-[13px] font-semibold text-[#9B1C1C]">
+                        {{ __('Logout') }}
+                    </button>
+                </form>
+            @else
+                <hr class="border-[#E5E5E5] my-2">
+                @if ($userMenuItems->isNotEmpty())
+                    @foreach ($userMenuItems as $item)
+                        @if (!($item->is_divider ?? false))
+                            <a href="{{ $item->resolved_url }}" target="{{ $item->target ?? '_self' }}"
+                                class="block py-2 text-[13px] font-semibold text-[#222222]">
+                                {{ __($item->label) }}
+                            </a>
+                        @endif
+                    @endforeach
                 @else
-                    <a href="{{ $item->resolved_url }}" class="block py-2 font-medium">
-                        {{ __($item->label) }}
-                    </a>
+                    <div class="flex items-center gap-3 pt-1">
+                        <a href="{{ $loginUrl }}" class="tf-btn-utility flex-1 text-center">{{ __('Login') }}</a>
+                        <a href="{{ $registerUrl }}" class="tf-btn-primary flex-1 text-center text-xs py-2">{{ __('Register') }}</a>
+                    </div>
                 @endif
-            @endforeach
- 
-            {{-- Guest Actions (Only show if not logged in) --}}
-            @guest
-                @if ($userMenuItems->isEmpty())
-                    <hr class="border-slate-200 my-2">
-                    <a href="{{ route('login') }}" class="block py-2 font-medium">{{ __('Login') }}</a>
-                    <a href="{{ route('register') }}" class="block py-2 font-medium text-blue-600">{{ __('Register') }}</a>
-                @endif
-            @endguest
+            @endauth
         </div>
     </div>
+
+    {{-- LAYER 2: DEEP NAVY BREADCRUMB BAR (#10147E) --}}
+    @if ($showBreadcrumb)
+        <nav aria-label="{{ __('Breadcrumb') }}" class="tf-breadcrumb-bar bg-[#10147E] text-white text-xs border-b border-black/15 min-h-[38px] flex items-center">
+            <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-2">
+                <ol class="flex flex-wrap items-center gap-1.5 leading-tight">
+                    <li>
+                        <a href="{{ route('portal.home') }}" class="text-white/90 hover:text-white hover:underline font-medium">
+                            {{ __('Home') }}
+                        </a>
+                    </li>
+
+                    @if (request()->routeIs('portal.journals'))
+                        <li aria-hidden="true" class="flex items-center text-white/75">
+                            <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
+                                <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
+                            </svg>
+                        </li>
+                        <li class="font-semibold text-white" aria-current="page">{{ __('All Journals') }}</li>
+                    @elseif (request()->routeIs('portal.search'))
+                        <li aria-hidden="true" class="flex items-center text-white/75">
+                            <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
+                                <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
+                            </svg>
+                        </li>
+                        <li class="font-semibold text-white" aria-current="page">{{ __('Search') }}</li>
+                    @elseif (request()->routeIs('portal.about'))
+                        <li aria-hidden="true" class="flex items-center text-white/75">
+                            <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
+                                <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
+                            </svg>
+                        </li>
+                        <li class="font-semibold text-white" aria-current="page">{{ __('About') }}</li>
+                    @elseif (request()->routeIs('site.page') || $resolvedPageTitle !== '')
+                        <li aria-hidden="true" class="flex items-center text-white/75">
+                            <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
+                                <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
+                            </svg>
+                        </li>
+                        <li class="font-semibold text-white truncate max-w-[260px] sm:max-w-md" aria-current="page">
+                            {{ $resolvedPageTitle !== '' ? $resolvedPageTitle : __('Page') }}
+                        </li>
+                    @endif
+                </ol>
+            </div>
+        </nav>
+    @endif
 </div>

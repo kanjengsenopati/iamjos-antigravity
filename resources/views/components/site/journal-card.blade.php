@@ -29,7 +29,7 @@
     <div class="flex flex-col flex-grow p-5">
         {{-- Tags Row --}}
         <div class="flex flex-wrap items-center gap-1.5 mb-2.5">
-            @if($journal->is_open_access)
+            @if($journal->is_open_access ?? true)
                 <span class="tf-badge-oa">Open Access</span>
             @endif
             @if($journal->is_scopus_indexed)

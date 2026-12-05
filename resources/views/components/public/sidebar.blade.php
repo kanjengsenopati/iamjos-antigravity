@@ -7,7 +7,7 @@
 
 <div class="space-y-5">
     {{-- Taylor & Francis Style Structured Journal Menu (Always accessible on Right Rail) --}}
-    <div class="tf-sidebar-menu" x-data="{ openAuthors: {{ request()->routeIs('journal.public.author-guidelines') || request()->routeIs('journal.submissions.*') ? 'true' : 'false' }}, openEditorial: {{ request()->routeIs('journal.public.editorial-team') || request()->routeIs('journal.public.about') || request()->routeIs('journal.public.contact') ? 'true' : 'false' }} }">
+    <div class="tf-sidebar-menu" x-data="{ openAuthors: {{ request()->routeIs('journal.public.author-guidelines') || request()->routeIs('journal.submissions.*') || request()->routeIs('journal.info.authors') ? 'true' : 'false' }}, openEditorial: {{ request()->routeIs('journal.public.editorial-team') || request()->routeIs('journal.public.about') || request()->routeIs('journal.public.contact') ? 'true' : 'false' }} }">
         <div class="tf-card-header">
             <h3 class="tf-card-title">{{ __('Journal Menu') }}</h3>
         </div>
@@ -28,9 +28,16 @@
             {{-- Collapsible Group: For Authors --}}
             <div>
                 <button type="button" @click="openAuthors = !openAuthors"
+                    :aria-expanded="openAuthors.toString()"
                     class="tf-sidebar-item font-semibold bg-[#FAFAFA]">
                     <span>{{ __('For authors') }}</span>
-                    <i class="fa-solid text-[10px] text-[#555555]" :class="openAuthors ? 'fa-minus' : 'fa-plus'"></i>
+                    <svg x-show="!openAuthors" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0 text-[#555555]">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <svg x-show="openAuthors" x-cloak xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0 text-[#555555]">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
                 </button>
                 <div x-show="openAuthors" x-collapse x-cloak class="bg-white border-b border-[#E5E5E5]">
                     <a href="{{ route('journal.public.author-guidelines', $journal->slug) }}"
@@ -47,9 +54,16 @@
             {{-- Collapsible Group: Journal Information --}}
             <div>
                 <button type="button" @click="openEditorial = !openEditorial"
+                    :aria-expanded="openEditorial.toString()"
                     class="tf-sidebar-item font-semibold bg-[#FAFAFA]">
                     <span>{{ __('Journal information') }}</span>
-                    <i class="fa-solid text-[10px] text-[#555555]" :class="openEditorial ? 'fa-minus' : 'fa-plus'"></i>
+                    <svg x-show="!openEditorial" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0 text-[#555555]">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <svg x-show="openEditorial" x-cloak xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0 text-[#555555]">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
                 </button>
                 <div x-show="openEditorial" x-collapse x-cloak class="bg-white border-b border-[#E5E5E5]">
                     <a href="{{ route('journal.public.about', $journal->slug) }}"
@@ -66,6 +80,13 @@
                     </a>
                 </div>
             </div>
+
+            @if ($journal->enable_announcements)
+                <a href="{{ route('journal.announcement.index', $journal->slug) }}"
+                    class="tf-sidebar-item {{ request()->routeIs('journal.announcement.*') ? 'is-active' : '' }}">
+                    <span>{{ __('Announcements') }}</span>
+                </a>
+            @endif
         </nav>
     </div>
 
@@ -95,41 +116,11 @@
                 @endif
 
                 @php
-                    $teaserContent = $block->parsed_sidebar_content;
-                    if (str_contains($teaserContent, 'KODE_STATCOUNTER')) {
-                        $teaserContent = str_replace('KODE_STATCOUNTER', $journal->custom_headers ?? '', $teaserContent);
-                    }
-                    if (app()->getLocale() === 'id') {
-                        $replacements = [
-                            'About This Journal' => 'Tentang Jurnal Ini',
-                            'About the Journal' => 'Tentang Jurnal Ini',
-                            'History' => 'Sejarah',
-                            'Focus & Scope' => 'Fokus & Ruang Lingkup',
-                            'Peer Review Process' => 'Proses Mitra Bestari',
-                            'Publication Ethics' => 'Etika Publikasi',
-                            'Open Access Policy' => 'Kebijakan Akses Terbuka',
-                            'Open Access Statement' => 'Pernyataan Akses Terbuka',
-                            'Repository Policy' => 'Kebijakan Repositori',
-                            'Indexing' => 'Indeksasi',
-                            'Archive Policy' => 'Kebijakan Pengarsipan',
-                            'Journal License' => 'Lisensi Jurnal',
-                            'Policy of Plagiarism' => 'Kebijakan Plagiarisme',
-                            'Article Processing Charge' => 'Biaya Pemrosesan Artikel',
-                            'People' => 'Pengelola',
-                            'Peer-Reviewers' => 'Mitra Bestari',
-                            'Publisher' => 'Penerbit',
-                            'Contact' => 'Kontak',
-                            'For Author' => 'Untuk Penulis',
-                            'Publication Frequency' => 'Frekuensi Publikasi',
-                            'Template' => 'Templat',
-                            'Contact Us' => 'Hubungi Kami',
-                            'Visitors' => 'Pengunjung',
-                            'Author Guidelines' => 'Panduan Penulis',
-                            'Kontak Us' => 'Hubungi Kami',
-                            'Stat Counter' => 'Statistik Pengunjung',
-                        ];
-                        $teaserContent = str_replace(array_keys($replacements), array_values($replacements), $teaserContent);
-                    }
+                    $teaserContent = \App\Support\SidebarContentEnhancer::enhance(
+                        $block->parsed_sidebar_content ?? '',
+                        $journal,
+                        'page'
+                    );
                 @endphp
 
                 {{-- Render Sidebar Content (Teaser) --}}
@@ -147,41 +138,11 @@
                 @endif
 
                 @php
-                    $blockContent = $block->parsed_content;
-                    if (str_contains($blockContent, 'KODE_STATCOUNTER')) {
-                        $blockContent = str_replace('KODE_STATCOUNTER', $journal->custom_headers ?? '', $blockContent);
-                    }
-                    if (app()->getLocale() === 'id') {
-                        $replacements = [
-                            'About This Journal' => 'Tentang Jurnal Ini',
-                            'About the Journal' => 'Tentang Jurnal Ini',
-                            'History' => 'Sejarah',
-                            'Focus & Scope' => 'Fokus & Ruang Lingkup',
-                            'Peer Review Process' => 'Proses Mitra Bestari',
-                            'Publication Ethics' => 'Etika Publikasi',
-                            'Open Access Policy' => 'Kebijakan Akses Terbuka',
-                            'Open Access Statement' => 'Pernyataan Akses Terbuka',
-                            'Repository Policy' => 'Kebijakan Repositori',
-                            'Indexing' => 'Indeksasi',
-                            'Archive Policy' => 'Kebijakan Pengarsipan',
-                            'Journal License' => 'Lisensi Jurnal',
-                            'Policy of Plagiarism' => 'Kebijakan Plagiarisme',
-                            'Article Processing Charge' => 'Biaya Pemrosesan Artikel',
-                            'People' => 'Pengelola',
-                            'Peer-Reviewers' => 'Mitra Bestari',
-                            'Publisher' => 'Penerbit',
-                            'Contact' => 'Kontak',
-                            'For Author' => 'Untuk Penulis',
-                            'Publication Frequency' => 'Frekuensi Publikasi',
-                            'Template' => 'Templat',
-                            'Contact Us' => 'Hubungi Kami',
-                            'Visitors' => 'Pengunjung',
-                            'Author Guidelines' => 'Panduan Penulis',
-                            'Kontak Us' => 'Hubungi Kami',
-                            'Stat Counter' => 'Statistik Pengunjung',
-                        ];
-                        $blockContent = str_replace(array_keys($replacements), array_values($replacements), $blockContent);
-                    }
+                    $blockContent = \App\Support\SidebarContentEnhancer::enhance(
+                        $block->parsed_content ?? '',
+                        $journal,
+                        'block'
+                    );
                 @endphp
 
                 {{-- Render Content --}}

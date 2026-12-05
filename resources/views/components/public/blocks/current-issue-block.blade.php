@@ -20,7 +20,7 @@
         </a>
         @if($currentIssue->published_at)
             <p class="text-xs text-[#555555] mt-1">
-                {{ __('Published') }}: {{ $currentIssue->published_at->format('Y-m-d') }}
+                {{ __('Published') }}: {{ $currentIssue->published_at->format('d-M-Y') }}
             </p>
         @endif
     </div>

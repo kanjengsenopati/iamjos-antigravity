@@ -1,12 +1,13 @@
 @php $title = __('Author Guidelines'); @endphp
 
 <x-layouts.public :journal="$journal" :settings="$settings" :title="$title">
+    <div>
+        <div class="tf-section-header">
+            <h1 class="tf-h1">{{ __('Author Guidelines') }}</h1>
+        </div>
 
-    <section class="bg-white">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-            <h1 class="text-3xl font-bold text-gray-900 mb-8">{{ __('Author Guidelines') }}</h1>
-
-            <div class="prose prose-lg max-w-none">
+        <div class="tf-card p-6 sm:p-8">
+            <div class="prose prose-sm sm:prose-base max-w-none text-[#333333] leading-relaxed">
                 <h2>{{ __('Submission Requirements') }}</h2>
                 <ul>
                     <li>{{ __('Manuscripts must be original and not under consideration elsewhere') }}</li>
@@ -32,12 +33,15 @@
                 <p>{{ __('Use APA 7th edition citation style.') }}</p>
             </div>
 
-            <div class="mt-8">
-                <a href="{{ route('login') }}"
-                    class="inline-flex items-center px-6 py-3 bg-primary-600 text-white font-medium rounded-lg hover:bg-primary-700">
+            <div class="mt-8 pt-6 border-t border-[#DCDCDC] flex flex-wrap gap-3">
+                <a href="{{ route('journal.submissions.create', $journal->slug) }}" class="tf-btn-primary">
+                    <i class="fa-solid fa-paper-plane text-xs"></i>
                     {{ __('Submit Manuscript') }}
+                </a>
+                <a href="{{ route('journal.info.authors', $journal->slug) }}" class="tf-btn-outline">
+                    {{ __('Information for Authors') }}
                 </a>
             </div>
         </div>
-    </section>
+    </div>
 </x-layouts.public>

@@ -1,174 +1,207 @@
 @extends('layouts.portal')
 
-@section('title', 'Global Search - ' . \App\Facades\Settings::site('site_title', 'IAMJOS'))
-
-@php
-    $brandColor = $settings['primary_color'] ?? '#00629B';
-@endphp
+@section('title', __('Search Results') . ' - ' . \App\Facades\Settings::site('site_title', 'IAMJOS'))
 
 @section('content')
     <div x-data="{
         mobileFilters: false,
         activeTab: '{{ $category === 'journals' ? 'journals' : ($category === 'articles' ? 'articles' : 'all') }}'
-    }" class="min-h-screen bg-slate-50 pb-20">
+    }" class="pb-14">
 
-        {{-- PAGE HEADER: MINIMAL & CLEAN --}}
-        <div class="bg-white border-b border-slate-200">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+        {{-- T&F SEARCH HEADER BAND --}}
+        <div class="bg-[#F4F4F4] border-b border-[#DCDCDC]">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
-                        <h1 class="text-2xl font-black text-slate-900 tracking-tight">Search Results</h1>
-                        <p class="mt-1 text-slate-500 text-sm">
+                        <h1 class="tf-h1 tf-serif">{{ __('Search Results') }}</h1>
+                        <p class="mt-1 text-sm text-[#555555]">
                             @if ($query)
-                                Found results for "<span class="text-indigo-600 font-bold">{{ $query }}</span>"
+                                {{ __('Showing results for') }} "<strong class="text-[#222222]">{{ $query }}</strong>"
                             @else
-                                Explore our database of journals and articles
+                                {{ __('Explore our collection of academic journals and peer-reviewed articles') }}
                             @endif
                         </p>
                     </div>
-                    
-                    {{-- Quick Action: Search Bar in Header --}}
+
+                    {{-- Refine Search Form (Preserves category, journal_id, sort) --}}
                     <div class="w-full md:w-96">
-                        <form action="{{ route('portal.search') }}" method="GET" class="relative">
-                            <input type="text" name="q" value="{{ $query }}"                                placeholder="Refine search..."
-                                class="w-full pl-10 pr-4 py-2 bg-slate-100 border-transparent rounded-xl focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm transition-all">
-                            <i class="fa-solid fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <form action="{{ route('portal.search') }}" method="GET" class="flex gap-1.5">
+                            @if(!empty($category))
+                                <input type="hidden" name="category" value="{{ $category }}">
+                            @endif
+                            @if(!empty($journalId))
+                                <input type="hidden" name="journal_id" value="{{ $journalId }}">
+                            @endif
+                            @if(!empty($sort))
+                                <input type="hidden" name="sort" value="{{ $sort }}">
+                            @endif
+                            <input type="text"
+                                   name="q"
+                                   value="{{ $query }}"
+                                   placeholder="{{ __('Refine search...') }}"
+                                   class="tf-input flex-1">
+                            <button type="submit" class="tf-btn-primary shrink-0 px-4">
+                                <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                                <span class="sr-only">{{ __('Search') }}</span>
+                            </button>
                         </form>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <div class="flex flex-col lg:flex-row gap-8">
-                
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
+            <div class="flex flex-col lg:flex-row gap-7">
+
                 {{-- SIDEBAR FILTERS --}}
                 <aside class="w-full lg:w-72 flex-shrink-0">
-                    {{-- Mobile Toggle --}}
-                    <button @click="mobileFilters = !mobileFilters"                        class="lg:hidden w-full flex items-center justify-between px-4 py-3 bg-white border border-slate-200 rounded-xl mb-4 text-sm font-bold text-slate-700 shadow-sm">
-                        <span>Filters & Analytics</span>
+                    <button @click="mobileFilters = !mobileFilters"
+                            type="button"
+                            class="lg:hidden tf-btn-outline w-full justify-between mb-4">
+                        <span>{{ __('Filters') }}</span>
                         <i class="fa-solid" :class="mobileFilters ? 'fa-chevron-up' : 'fa-sliders'"></i>
                     </button>
 
-                    <div :class="mobileFilters ? 'block' : 'hidden lg:block'" class="space-y-6 animate-in fade-in slide-in-from-top-4 duration-300">
-                        
-                        <form action="{{ route('portal.search') }}" method="GET" id="filterForm">
+                    <div :class="mobileFilters ? 'block' : 'hidden lg:block'" class="space-y-5">
+                        <form action="{{ route('portal.search') }}" method="GET" id="filterForm" class="space-y-5">
                             <input type="hidden" name="q" value="{{ $query }}">
 
-                            {{-- Filter Group: Category --}}
-                            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                                <h3 class="text-xs font-black uppercase tracking-widest text-slate-400 mb-4">Content Type</h3>
-                                <div class="space-y-2">
-                                    @foreach(['all' => 'All results', 'journals' => 'Journals', 'articles' => 'Articles'] as $val => $label)
-                                    <label class="flex items-center group cursor-pointer">
-                                        <input type="radio" name="category" value="{{ $val }}" {{ $category == $val ? 'checked' : '' }}
-                                            onchange="this.form.submit()"
-                                            class="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500">
-                                        <span class="ml-3 text-sm font-medium text-slate-600 group-hover:text-indigo-600 transition-colors">{{ $label }}</span>
-                                    </label>
+                            {{-- Filter Group: Content Type --}}
+                            <div class="tf-card overflow-hidden">
+                                <div class="tf-card-header">
+                                    <h3 class="tf-card-title">{{ __('Content Type') }}</h3>
+                                </div>
+                                <div class="p-4 space-y-2">
+                                    @foreach(['all' => __('All results'), 'journals' => __('Journals'), 'articles' => __('Articles')] as $val => $label)
+                                        <label class="flex items-center gap-2.5 cursor-pointer text-sm text-[#333333] hover:text-[var(--tf-link)]">
+                                            <input type="radio"
+                                                   name="category"
+                                                   value="{{ $val }}"
+                                                   {{ $category == $val ? 'checked' : '' }}
+                                                   onchange="this.form.submit()"
+                                                   class="w-4 h-4 text-[#10147E] border-[#CCCCCC] focus:ring-[#005596]">
+                                            <span>{{ $label }}</span>
+                                        </label>
                                     @endforeach
                                 </div>
                             </div>
 
-                            {{-- Filter Group: Journal Facet --}}
-                            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm mt-6">
-                                <h3 class="text-xs font-black uppercase tracking-widest text-slate-400 mb-4">Source Journal</h3>
-                                <div class="space-y-1 max-h-60 overflow-y-auto custom-scrollbar">
-                                    <label class="flex items-center p-2 rounded-lg hover:bg-slate-50 cursor-pointer group">
-                                        <input type="radio" name="journal_id" value="" {{ empty($journalId) ? 'checked' : '' }}
-                                            onchange="this.form.submit()"
-                                            class="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500">
-                                        <span class="ml-3 text-sm font-medium text-slate-600">All Journals</span>
+                            {{-- Filter Group: Source Journal --}}
+                            <div class="tf-card overflow-hidden">
+                                <div class="tf-card-header">
+                                    <h3 class="tf-card-title">{{ __('Source Journal') }}</h3>
+                                </div>
+                                <div class="p-3 space-y-1 max-h-60 overflow-y-auto custom-scrollbar">
+                                    <label class="flex items-center gap-2.5 p-1.5 rounded-[2px] hover:bg-[#F4F6F9] cursor-pointer text-sm text-[#333333]">
+                                        <input type="radio"
+                                               name="journal_id"
+                                               value=""
+                                               {{ empty($journalId) ? 'checked' : '' }}
+                                               onchange="this.form.submit()"
+                                               class="w-4 h-4 text-[#10147E] border-[#CCCCCC] focus:ring-[#005596]">
+                                        <span>{{ __('All Journals') }}</span>
                                     </label>
                                     @foreach($filterJournals as $fj)
-                                    <label class="flex items-center p-2 rounded-lg hover:bg-slate-50 cursor-pointer group">
-                                        <input type="radio" name="journal_id" value="{{ $fj->id }}" {{ $journalId == $fj->id ? 'checked' : '' }}
-                                            onchange="this.form.submit()"
-                                            class="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500">
-                                        <div class="ml-3 flex-1">
-                                            <div class="text-sm font-medium text-slate-600 group-hover:text-indigo-600 transition-colors line-clamp-1">
-                                                {{ $fj->name }}
+                                        <label class="flex items-start gap-2.5 p-1.5 rounded-[2px] hover:bg-[#F4F6F9] cursor-pointer">
+                                            <input type="radio"
+                                                   name="journal_id"
+                                                   value="{{ $fj->id }}"
+                                                   {{ $journalId == $fj->id ? 'checked' : '' }}
+                                                   onchange="this.form.submit()"
+                                                   class="w-4 h-4 mt-0.5 text-[#10147E] border-[#CCCCCC] focus:ring-[#005596]">
+                                            <div class="flex-1 min-w-0">
+                                                <div class="text-xs font-semibold text-[#222222] line-clamp-1">
+                                                    {{ $fj->name }}
+                                                </div>
+                                                <div class="text-[11px] text-[#555555]">{{ $fj->published_count }} {{ __('Articles') }}</div>
                                             </div>
-                                            <div class="text-[10px] text-slate-400">{{ $fj->published_count }} Articles</div>
-                                        </div>
-                                    </label>
+                                        </label>
                                     @endforeach
                                 </div>
                             </div>
 
                             {{-- Filter Group: Sort --}}
-                            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm mt-6">
-                                <h3 class="text-xs font-black uppercase tracking-widest text-slate-400 mb-4">Sort By</h3>
-                                <select name="sort" onchange="this.form.submit()"
-                                    class="w-full bg-slate-50 border-transparent rounded-xl text-sm font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
-                                    <option value="relevance" {{ $sort == 'relevance' ? 'selected' : '' }}>Relevance</option>
-                                    <option value="newest" {{ $sort == 'newest' ? 'selected' : '' }}>Newest Published</option>
-                                    <option value="oldest" {{ $sort == 'oldest' ? 'selected' : '' }}>Oldest Published</option>
-                                </select>
+                            <div class="tf-card overflow-hidden">
+                                <div class="tf-card-header">
+                                    <h3 class="tf-card-title">{{ __('Sort By') }}</h3>
+                                </div>
+                                <div class="p-4">
+                                    <select name="sort"
+                                            onchange="this.form.submit()"
+                                            class="tf-input w-full text-xs">
+                                        <option value="relevance" {{ $sort == 'relevance' ? 'selected' : '' }}>{{ __('Relevance') }}</option>
+                                        <option value="newest" {{ $sort == 'newest' ? 'selected' : '' }}>{{ __('Newest Published') }}</option>
+                                        <option value="oldest" {{ $sort == 'oldest' ? 'selected' : '' }}>{{ __('Oldest Published') }}</option>
+                                    </select>
+                                </div>
                             </div>
                         </form>
 
-                        {{-- STATS / POPULAR (Static decoration) --}}
-                        <div class="bg-indigo-600 rounded-2xl p-6 text-white shadow-xl shadow-indigo-200 relative overflow-hidden">
-                            <div class="relative z-10">
-                                <h3 class="text-xs font-bold uppercase tracking-wider opacity-80 mb-2">Popular Tags</h3>
-                                <div class="flex flex-wrap gap-2">
+                        {{-- Popular Keywords --}}
+                        @if($popularKeywords->isNotEmpty())
+                            <div class="tf-card overflow-hidden">
+                                <div class="tf-card-header">
+                                    <h3 class="tf-card-title">{{ __('Popular Keywords') }}</h3>
+                                </div>
+                                <div class="p-4 flex flex-wrap gap-1.5">
                                     @foreach($popularKeywords as $kw)
-                                        <a href="{{ route('portal.search', ['q' => $kw->content]) }}" 
-                                            class="text-[11px] bg-white/20 hover:bg-white/40 px-2 py-1 rounded-lg backdrop-blur-sm transition-colors">
-                                            #{{ strtolower($kw->content) }}
+                                        <a href="{{ route('portal.search', ['q' => $kw->content]) }}"
+                                           class="tf-btn-utility text-[11px]">
+                                            {{ strtolower($kw->content) }}
                                         </a>
                                     @endforeach
                                 </div>
                             </div>
-                            <i class="fa-solid fa-bolt absolute bottom-[-10px] right-[-10px] text-6xl opacity-10"></i>
-                        </div>
+                        @endif
                     </div>
                 </aside>
 
                 {{-- MAIN CONTENT AREA --}}
-                <main class="flex-1">
-                    
-                    {{-- Tab Switcher for Mobile/Quick Toggle --}}
-                    <div class="flex items-center gap-2 mb-6 overflow-x-auto pb-2 no-scrollbar">
-                        @foreach(['all' => 'Top Results', 'journals' => 'Journals', 'articles' => 'Articles'] as $id => $name)
-                            <button @click="activeTab = '{{ $id }}'"
-                                :class="activeTab === '{{ $id }}' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-100' : 'bg-white text-slate-500 border border-slate-200 hover:border-indigo-300'"
-                                class="px-5 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all duration-300">
+                <main class="flex-1 min-w-0">
+
+                    {{-- T&F Tab Bar --}}
+                    <div class="flex items-center gap-6 border-b border-[#DCDCDC] mb-6 overflow-x-auto no-scrollbar">
+                        @foreach(['all' => __('Top Results'), 'journals' => __('Journals'), 'articles' => __('Articles')] as $id => $name)
+                            <button type="button"
+                                    @click="activeTab = '{{ $id }}'"
+                                    :class="activeTab === '{{ $id }}' ? 'is-active' : ''"
+                                    class="tf-nav-tab cursor-pointer">
                                 {{ $name }}
                             </button>
                         @endforeach
                     </div>
 
                     <div class="space-y-8">
-                        
+
                         {{-- JOURNALS SECTION --}}
-                        <div x-show="activeTab === 'all' || activeTab === 'journals'" x-transition:enter="duration-300 ease-out">
+                        <div x-show="activeTab === 'all' || activeTab === 'journals'">
                             @if($journals->isNotEmpty())
-                                <div class="mb-10">
-                                    <div class="flex items-center gap-4 mb-4">
-                                        <h2 class="text-sm font-black uppercase tracking-widest text-slate-400">Scholarly Journals</h2>
-                                        <div class="h-px bg-slate-200 flex-1"></div>
+                                <div class="mb-8">
+                                    <div class="tf-section-header">
+                                        <h2 class="tf-h2">{{ __('Scholarly Journals') }}</h2>
+                                        <span class="text-xs text-[#555555]">{{ $journals->count() }}</span>
                                     </div>
                                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         @foreach($journals as $journal)
-                                            <div class="group bg-white border border-slate-200 rounded-2xl p-5 hover:border-indigo-500 hover:shadow-xl transition-all duration-300 relative overflow-hidden">
-                                                <div class="flex items-start gap-4">
-                                                    <div class="w-14 h-14 bg-slate-50 border border-slate-100 rounded-2xl flex items-center justify-center flex-shrink-0 group-hover:bg-indigo-600 group-hover:border-indigo-600 transition-colors duration-300">
-                                                        <i class="fa-solid fa-book-open text-indigo-600 group-hover:text-white transition-colors duration-300"></i>
+                                            <div class="tf-card p-4 hover:border-[var(--tf-link)] transition-colors">
+                                                <div class="flex items-start gap-3.5">
+                                                    <div class="w-11 h-14 bg-[#10147E] rounded-[2px] flex items-center justify-center flex-shrink-0 text-white text-xs font-bold">
+                                                        {{ strtoupper(substr($journal->abbreviation ?? $journal->name, 0, 2)) }}
                                                     </div>
                                                     <div class="flex-1 min-w-0">
-                                                        <h3 class="font-bold text-slate-900 truncate">
-                                                            <a href="{{ route('journal.public.home', $journal->slug) }}" class="hover:text-indigo-600 text-lg">
+                                                        <h3 class="text-base font-bold leading-snug mb-1">
+                                                            <a href="{{ route('journal.public.home', $journal->slug) }}" class="tf-link">
                                                                 {{ $journal->name }}
                                                             </a>
                                                         </h3>
-                                                        <div class="flex flex-wrap items-center gap-3 mt-1 text-[11px] font-bold text-slate-400 uppercase tracking-tighter">
-                                                            <span class="flex items-center gap-1"><i class="fa-solid fa-fingerprint text-[10px]"></i> {{ $journal->abbreviation }}</span>
-                                                            <span class="w-1 h-1 rounded-full bg-slate-200"></span>
-                                                            <span class="flex items-center gap-1"><i class="fa-solid fa-file-invoice text-[10px]"></i> {{ $journal->submissions_count }} Articles</span>
+                                                        <div class="flex flex-wrap items-center gap-2 text-xs text-[#555555] mb-2">
+                                                            @if($journal->abbreviation)
+                                                                <span class="font-semibold text-[#333333]">{{ $journal->abbreviation }}</span>
+                                                                <span class="text-[#CCCCCC]">|</span>
+                                                            @endif
+                                                            <span>{{ $journal->submissions_count }} {{ __('Articles') }}</span>
                                                         </div>
-                                                        <p class="mt-3 text-sm text-slate-500 line-clamp-2 leading-relaxed">
+                                                        <p class="text-xs text-[#555555] line-clamp-2 leading-relaxed">
                                                             {{ strip_tags($journal->description) }}
                                                         </p>
                                                     </div>
@@ -181,75 +214,79 @@
                         </div>
 
                         {{-- ARTICLES SECTION --}}
-                        <div x-show="activeTab === 'all' || activeTab === 'articles'" x-transition:enter="duration-300 ease-out">
+                        <div x-show="activeTab === 'all' || activeTab === 'articles'">
                             @if($articles->isNotEmpty())
                                 <div>
-                                    <div class="flex items-center gap-4 mb-4">
-                                        <h2 class="text-sm font-black uppercase tracking-widest text-slate-400">Research Documents</h2>
-                                        <div class="h-px bg-slate-200 flex-1"></div>
+                                    <div class="tf-section-header">
+                                        <h2 class="tf-h2">{{ __('Research Articles') }}</h2>
+                                        <span class="text-xs text-[#555555]">{{ method_exists($articles, 'total') ? $articles->total() : $articles->count() }}</span>
                                     </div>
-                                    <div class="space-y-4">
+                                    <div class="divide-y divide-[#E5E5E5]">
                                         @foreach($articles as $article)
-                                            <div class="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 hover:border-indigo-500 hover:shadow-2xl transition-all duration-500 group">
-                                                <div class="flex flex-col md:flex-row gap-8">
-                                                    <div class="flex-1">
-                                                        <div class="flex items-center gap-3 mb-4">
-                                                            <span class="px-3 py-1 bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-widest rounded-full border border-emerald-100 italic">Peer Reviewed</span>
-                                                            <a href="{{ route('journal.public.home', $article->journal->slug) }}" class="text-[11px] font-bold text-indigo-500 hover:underline uppercase tracking-tighter">
-                                                                {{ $article->journal->name }}
-                                                            </a>
-                                                        </div>
+                                            <article class="tf-article-row">
+                                                <div class="flex flex-wrap items-center gap-2 mb-1.5 text-xs">
+                                                    <span class="tf-badge-oa">Open Access</span>
+                                                    @if ($article->journal)
+                                                        <a href="{{ route('journal.public.home', $article->journal->slug) }}"
+                                                           class="tf-link font-semibold">
+                                                            {{ $article->journal->name }}
+                                                        </a>
+                                                    @endif
+                                                    @if ($article->section)
+                                                        <span class="text-[#CCCCCC]">|</span>
+                                                        <span class="text-[#555555] font-medium">{{ $article->section->title }}</span>
+                                                    @endif
+                                                </div>
 
-                                                        <h3 class="text-xl md:text-2xl font-extrabold text-slate-900 leading-tight">
+                                                <h3 class="text-[17px] font-semibold leading-snug mb-1.5">
+                                                    @if ($article->journal)
+                                                        <a href="{{ route('journal.public.article', [$article->journal->slug, $article->seq_id]) }}"
+                                                           class="tf-link tf-serif">
+                                                            {{ $article->title }}
+                                                        </a>
+                                                    @else
+                                                        <span class="tf-serif text-[#222222]">{{ $article->title }}</span>
+                                                    @endif
+                                                </h3>
+
+                                                @if ($article->authors->isNotEmpty())
+                                                    <p class="text-[13px] text-[#333333] mb-2">
+                                                        {{ $article->authors->pluck('display_name')->join(', ') }}
+                                                    </p>
+                                                @endif
+
+                                                @if ($article->abstract)
+                                                    <p class="text-xs text-[#555555] leading-relaxed line-clamp-3 mb-3">
+                                                        {{ Str::limit(strip_tags($article->abstract), 360) }}
+                                                    </p>
+                                                @endif
+
+                                                <div class="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-[#555555]">
+                                                    <div class="flex flex-wrap items-center gap-3">
+                                                        <span>
+                                                            <strong class="text-[#333333]">{{ __('Published') }}:</strong>
+                                                            {{ $article->published_at ? $article->published_at->format('d-M-Y') : 'N/A' }}
+                                                        </span>
+                                                        @if ($article->journal)
                                                             <a href="{{ route('journal.public.article', [$article->journal->slug, $article->seq_id]) }}"
-                                                                class="hover:text-indigo-600 transition-colors">
-                                                                {{ $article->title }}
+                                                               class="tf-btn-utility">
+                                                                {{ __('View Article') }} &rarr;
                                                             </a>
-                                                        </h3>
-
-                                                        <div class="flex flex-wrap items-center gap-2 mt-3 text-sm text-slate-500">
-                                                            <span class="font-medium">by</span>
-                                                            <span class="text-indigo-600 font-bold italic">{{ $article->authors->pluck('display_name')->join(', ') }}</span>
-                                                        </div>
-
-                                                        @if ($article->abstract)
-                                                            <div class="mt-6 text-sm text-slate-600 leading-relaxed line-clamp-3 md:line-clamp-4 font-light italic">
-                                                                {{ Str::limit(strip_tags($article->abstract), 400) }}
-                                                            </div>
                                                         @endif
+                                                    </div>
 
-                                                        <div class="flex flex-wrap items-center gap-6 mt-8 pt-6 border-t border-slate-50">
-                                                            <div class="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-widest">
-                                                                <i class="fa-regular fa-calendar-check text-indigo-500"></i>
-                                                                <span>{{ $article->published_at ? $article->published_at->format('M d, Y') : 'N/A' }}</span>
-                                                            </div>
-                                                            @if ($article->section)
-                                                                <div class="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-widest">
-                                                                    <i class="fa-regular fa-folder-open text-indigo-500"></i>
-                                                                    <span>{{ $article->section->title }}</span>
-                                                                </div>
-                                                            @endif
-                                                            
-                                                            {{-- Metrics --}}
-                                                            <div class="flex items-center gap-6 ml-auto">
-                                                                <div class="flex flex-col items-center">
-                                                                    <span class="text-lg font-black text-slate-800">{{ number_format($article->views_count) }}</span>
-                                                                    <span class="text-[9px] uppercase font-black text-slate-400 tracking-widest">Views</span>
-                                                                </div>
-                                                                <div class="flex flex-col items-center">
-                                                                    <span class="text-lg font-black text-slate-800">{{ number_format($article->downloads_count) }}</span>
-                                                                    <span class="text-[9px] uppercase font-black text-slate-400 tracking-widest">Saved</span>
-                                                                </div>
-                                                            </div>
-                                                        </div>
+                                                    <div class="flex items-center gap-3">
+                                                        <span><strong class="text-[#333333]">{{ number_format($article->views_count) }}</strong> {{ __('views') }}</span>
+                                                        <span class="text-[#DCDCDC]">|</span>
+                                                        <span><strong class="text-[#333333]">{{ number_format($article->downloads_count) }}</strong> {{ __('downloads') }}</span>
                                                     </div>
                                                 </div>
-                                            </div>
+                                            </article>
                                         @endforeach
                                     </div>
 
-                                    @if($articles->hasPages())
-                                        <div class="mt-12">
+                                    @if(method_exists($articles, 'hasPages') && $articles->hasPages())
+                                        <div class="mt-8 pt-4 border-t border-[#DCDCDC]">
                                             {{ $articles->links() }}
                                         </div>
                                     @endif
@@ -259,16 +296,14 @@
 
                         {{-- EMPTY STATE --}}
                         @if($journals->isEmpty() && $articles->isEmpty())
-                            <div class="text-center py-24 bg-white rounded-3xl border-2 border-dashed border-slate-200">
-                                <div class="w-24 h-24 bg-slate-50 text-slate-300 rounded-full flex items-center justify-center mx-auto mb-6">
-                                    <i class="fa-solid fa-magnifying-glass-chart text-4xl"></i>
-                                </div>
-                                <h3 class="text-2xl font-black text-slate-900 mb-2">No Matching Data Found</h3>
-                                <p class="text-slate-500 max-w-sm mx-auto mb-8 font-medium">
-                                    We couldn't find any journals or articles matching your current search parameters.
+                            <div class="bg-[#F4F4F4] border border-[#DCDCDC] rounded-[3px] p-12 text-center">
+                                <i class="fa-solid fa-magnifying-glass text-3xl text-[#777777] mb-3"></i>
+                                <h2 class="tf-h2 mb-2">{{ __('No Matching Results Found') }}</h2>
+                                <p class="text-sm text-[#555555] max-w-md mx-auto mb-6 leading-relaxed">
+                                    {{ __('We could not find any journals or articles matching your current search parameters.') }}
                                 </p>
-                                <a href="{{ route('portal.search') }}" class="inline-flex items-center px-6 py-3 bg-indigo-600 text-white font-bold rounded-2xl hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100">
-                                    Clear all filters
+                                <a href="{{ route('portal.search') }}" class="tf-btn-primary">
+                                    {{ __('Clear all filters') }}
                                 </a>
                             </div>
                         @endif
@@ -280,18 +315,9 @@
     </div>
 
     <style>
-        .custom-scrollbar::-webkit-scrollbar {
-            width: 4px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 10px;
-        }
-        .no-scrollbar::-webkit-scrollbar {
-            display: none;
-        }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #F4F4F4; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #CCCCCC; border-radius: 2px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
     </style>
 @endsection

@@ -213,7 +213,7 @@
                         <div class="flex items-center justify-between">
                             <span class="text-xs text-gray-500">Published Date</span>
                             <span
-                                class="text-sm font-medium text-gray-900">{{ $submission->published_at->format('M d, Y') }}</span>
+                                class="text-sm font-medium text-gray-900">{{ $submission->published_at->format('d-M-Y') }}</span>
                         </div>
                     @endif
 

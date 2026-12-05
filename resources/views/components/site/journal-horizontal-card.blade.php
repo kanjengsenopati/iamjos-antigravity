@@ -23,7 +23,9 @@
         <div>
             {{-- Top Row: Badges --}}
             <div class="flex flex-wrap items-center gap-2 mb-2">
-                <span class="tf-badge-oa">Open Access</span>
+                @if($journal->is_open_access ?? true)
+                    <span class="tf-badge-oa">Open Access</span>
+                @endif
                 @if($journal->sinta_level)
                     <span class="tf-badge-neutral">SINTA {{ $journal->sinta_level }}</span>
                 @endif

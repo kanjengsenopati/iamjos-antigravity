@@ -1,46 +1,49 @@
 @extends('layouts.portal')
 
-@section('title', 'Browse Journals - ' . \App\Facades\Settings::site('site_title', 'IAMJOS'))
+@section('title', __('Browse Journals') . ' - ' . \App\Facades\Settings::site('site_title', 'IAMJOS'))
 
 @php
-    $brandColor = $settings['primary_color'] ?? '#00629B';
+    $brandColor = $settings['primary_color'] ?? '#10147E';
 @endphp
 
 @section('content')
-<div x-data="{ mobileFiltersOpen: false }" class="min-h-screen bg-slate-50 pb-20">
+<div x-data="{ mobileFiltersOpen: false }" class="pb-14">
 
     {{-- ============================================ --}}
-    {{-- PAGE HEADER: MINIMAL & MODERN --}}
+    {{-- T&F BANNER HEADER BAND --}}
     {{-- ============================================ --}}
-    <div class="bg-white border-b border-slate-200">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-            <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+    <div class="bg-[#F4F4F4] border-b border-[#DCDCDC]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-5">
                 <div class="max-w-2xl">
-                    <h1 class="text-3xl md:text-4xl font-black text-slate-900 tracking-tight mb-3">Browse Journals</h1>
-                    <p class="text-slate-500 text-base md:text-lg leading-relaxed">
-                        Explore our comprehensive collection of high-quality, peer-reviewed academic journals across diverse fields of research and scholarly inquiry.
+                    <h1 class="tf-h1 tf-serif mb-2">{{ __('Browse Journals') }}</h1>
+                    <p class="text-sm sm:text-base text-[#555555] leading-relaxed">
+                        {{ __('Explore our collection of peer-reviewed academic journals across diverse scholarly disciplines.') }}
                     </p>
                 </div>
-                
+
                 {{-- Quick Sort / Mobile Filter Toggle --}}
-                <div class="flex items-center gap-3">
-                    <button @click="mobileFiltersOpen = true" 
+                <div class="flex items-center gap-3 shrink-0">
+                    <button @click="mobileFiltersOpen = true"
                             type="button"
-                            class="lg:hidden inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50 transition-all">
-                        <i class="fa-solid fa-sliders text-indigo-600"></i>
-                        Filters
+                            class="lg:hidden tf-btn-outline text-xs py-2 px-3.5">
+                        <i class="fa-solid fa-sliders"></i>
+                        <span>{{ __('Filters') }}</span>
                     </button>
-                    
-                    <div class="hidden md:flex items-center gap-2 px-4 py-2 bg-slate-50 rounded-xl border border-slate-100">
-                        <span class="text-[10px] font-black tracking-tight text-slate-400">Sort By:</span>
-                        <select onchange="window.location.href=this.value" 
-                                class="bg-transparent border-none text-sm font-bold text-slate-700 focus:ring-0 cursor-pointer p-0 pr-8">
-                            <option value="{{ route('portal.journals', array_merge(request()->query(), ['sort' => 'name'])) }}" 
-                                    {{ $sort == 'name' ? 'selected' : '' }}>Name (A-Z)</option>
-                            <option value="{{ route('portal.journals', array_merge(request()->query(), ['sort' => 'newest'])) }}" 
-                                    {{ $sort == 'newest' ? 'selected' : '' }}>Recently Added</option>
-                            <option value="{{ route('portal.journals', array_merge(request()->query(), ['sort' => 'articles'])) }}" 
-                                    {{ $sort == 'articles' ? 'selected' : '' }}>Most Popular</option>
+
+                    <div class="flex items-center gap-2 bg-white border border-[#CCCCCC] rounded-[3px] px-3 py-1.5">
+                        <label for="portal-journals-sort" class="text-xs font-semibold text-[#555555] whitespace-nowrap">
+                            {{ __('Sort By') }}:
+                        </label>
+                        <select id="portal-journals-sort"
+                                onchange="window.location.href=this.value"
+                                class="bg-transparent border-none text-xs font-semibold text-[#222222] focus:ring-0 cursor-pointer py-0 pl-1 pr-6">
+                            <option value="{{ route('portal.journals', array_merge(request()->query(), ['sort' => 'name'])) }}"
+                                    {{ $sort == 'name' ? 'selected' : '' }}>{{ __('Name (A-Z)') }}</option>
+                            <option value="{{ route('portal.journals', array_merge(request()->query(), ['sort' => 'newest'])) }}"
+                                    {{ $sort == 'newest' ? 'selected' : '' }}>{{ __('Recently Added') }}</option>
+                            <option value="{{ route('portal.journals', array_merge(request()->query(), ['sort' => 'articles'])) }}"
+                                    {{ $sort == 'articles' ? 'selected' : '' }}>{{ __('Most Popular') }}</option>
                         </select>
                     </div>
                 </div>
@@ -48,78 +51,81 @@
         </div>
     </div>
 
-    {{-- = = = = = = = = = = = = = = = = = = = = = = = --}}
+    {{-- ============================================ --}}
     {{-- MAIN GRID CONTAINER --}}
-    {{-- = = = = = = = = = = = = = = = = = = = = = = = --}}
+    {{-- ============================================ --}}
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-7">
+
             {{-- SIDEBAR: DESKTOP --}}
             <aside class="hidden lg:block lg:col-span-3">
-                <div class="sticky top-24 space-y-6">
-                    <x-site.journal-sidebar 
-                        :search="$search" 
-                        :sort="$sort" 
-                        :alpha="$alpha" 
-                        :alphabet="$alphabet" 
+                <div class="sticky top-20">
+                    <x-site.journal-sidebar
+                        :search="$search"
+                        :sort="$sort"
+                        :alpha="$alpha"
+                        :alphabet="$alphabet"
                         :subject-categories="$subjectCategories"
                         :accreditations="$accreditations"
-                        :brand-color="$brandColor" 
+                        :brand-color="$brandColor"
                     />
                 </div>
             </aside>
 
             {{-- MOBILE DRAWER: FILTERS --}}
             <template x-teleport="body">
-                <div x-show="mobileFiltersOpen" 
+                <div x-show="mobileFiltersOpen"
                      x-cloak
-                     class="fixed inset-0 z-[100] lg:hidden">
-                    
+                     class="fixed inset-0 z-[100] lg:hidden tf-public">
+
                     {{-- Backdrop --}}
                     <div x-show="mobileFiltersOpen"
-                         x-transition:enter="ease-out duration-300"
+                         x-transition:enter="ease-out duration-200"
                          x-transition:enter-start="opacity-0"
                          x-transition:enter-end="opacity-100"
-                         x-transition:leave="ease-in duration-200"
-                         @click="mobileFiltersOpen = false" 
-                         class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm">
+                         x-transition:leave="ease-in duration-150"
+                         @click="mobileFiltersOpen = false"
+                         class="fixed inset-0 bg-black/50">
                     </div>
 
                     {{-- Drawer Panel --}}
                     <div x-show="mobileFiltersOpen"
-                         x-transition:enter="transform transition ease-out duration-300"
+                         x-transition:enter="transform transition ease-out duration-200"
                          x-transition:enter-start="translate-x-full"
                          x-transition:enter-end="translate-x-0"
-                         x-transition:leave="transform transition ease-in duration-200"
-                         class="fixed right-0 top-0 bottom-0 w-full max-w-sm bg-white shadow-2xl flex flex-col">
-                        
+                         x-transition:leave="transform transition ease-in duration-150"
+                         class="fixed right-0 top-0 bottom-0 w-full max-w-sm bg-white border-l border-[#DCDCDC] flex flex-col">
+
                         {{-- Header --}}
-                        <div class="flex items-center justify-between px-6 py-5 border-b border-slate-100">
-                            <h3 class="font-black text-xl text-slate-900 tracking-tight">Filters</h3>
-                            <button @click="mobileFiltersOpen = false" 
-                                    class="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-slate-900 bg-slate-50 rounded-full transition-colors">
-                                <i class="fa-solid fa-xmark text-lg"></i>
+                        <div class="flex items-center justify-between px-5 py-4 bg-[#F4F4F4] border-b border-[#DCDCDC]">
+                            <h3 class="tf-h2">{{ __('Filters') }}</h3>
+                            <button @click="mobileFiltersOpen = false"
+                                    type="button"
+                                    class="tf-btn-utility px-2.5 py-1.5"
+                                    aria-label="{{ __('Close filters') }}">
+                                <i class="fa-solid fa-xmark"></i>
                             </button>
                         </div>
 
                         {{-- Body --}}
-                        <div class="flex-1 overflow-y-auto p-6 custom-scrollbar">
-                            <x-site.journal-sidebar 
-                                :search="$search" 
-                                :sort="$sort" 
-                                :alpha="$alpha" 
-                                :alphabet="$alphabet" 
+                        <div class="flex-1 overflow-y-auto p-5 custom-scrollbar">
+                            <x-site.journal-sidebar
+                                :search="$search"
+                                :sort="$sort"
+                                :alpha="$alpha"
+                                :alphabet="$alphabet"
                                 :subject-categories="$subjectCategories"
                                 :accreditations="$accreditations"
-                                :brand-color="$brandColor" 
+                                :brand-color="$brandColor"
                             />
                         </div>
 
                         {{-- Footer --}}
-                        <div class="p-6 border-t border-slate-100 bg-slate-50">
-                            <button @click="mobileFiltersOpen = false" 
-                                    class="w-full py-4 bg-indigo-600 text-white font-black rounded-2xl shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all tracking-tight text-xs">
-                                Apply Filters
+                        <div class="p-4 border-t border-[#DCDCDC] bg-[#F4F4F4]">
+                            <button @click="mobileFiltersOpen = false"
+                                    type="button"
+                                    class="tf-btn-primary w-full justify-center">
+                                {{ __('Close') }}
                             </button>
                         </div>
                     </div>
@@ -128,74 +134,70 @@
 
             {{-- CONTENT AREA --}}
             <main class="lg:col-span-9 min-w-0">
-                
-                {{-- Status Bar --}}
-                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
-                    <div class="flex items-center gap-3">
-                        <div class="h-8 w-1 bg-indigo-600 rounded-full"></div>
-                        <p class="text-sm font-medium text-slate-500">
-                            Showing <span class="text-slate-900 font-black">{{ $journals->firstItem() ?? 0 }}-{{ $journals->lastItem() ?? 0 }}</span> 
-                            of <span class="text-slate-900 font-black">{{ $totalJournals }}</span> specialized journals
-                        </p>
-                    </div>
 
-                    {{-- Breadcrumbs/Quick Filter Indicator --}}
+                {{-- Status Bar --}}
+                <div class="tf-section-header flex-wrap">
+                    <p class="text-sm text-[#555555]">
+                        {{ __('Showing') }}
+                        <strong class="text-[#222222]">{{ $journals->firstItem() ?? 0 }}–{{ $journals->lastItem() ?? 0 }}</strong>
+                        {{ __('of') }}
+                        <strong class="text-[#222222]">{{ $totalJournals }}</strong>
+                        {{ __('journals') }}
+                    </p>
+
+                    {{-- Quick Filter Indicator --}}
                     @if($search || ($alpha && $alpha !== 'all'))
                         <div class="flex flex-wrap items-center gap-2">
-                             @if($search)
-                                <div class="flex items-center gap-2 pl-3 pr-1 py-1 bg-white border border-slate-200 rounded-lg shadow-sm">
-                                    <span class="text-[11px] font-bold text-slate-400">Search:</span>
-                                    <span class="text-xs font-black text-indigo-600">"{{ Str::limit($search, 15) }}"</span>
-                                    <a href="{{ route('portal.journals', array_merge(request()->except('search'))) }}" 
-                                       class="w-5 h-5 flex items-center justify-center rounded-md hover:bg-red-50 text-slate-300 hover:text-red-500 transition-colors">
+                            @if($search)
+                                <span class="tf-badge-neutral gap-1.5">
+                                    <span>{{ __('Search') }}: "{{ Str::limit($search, 18) }}"</span>
+                                    <a href="{{ route('portal.journals', array_merge(request()->except('search'))) }}"
+                                       class="text-[#555555] hover:text-[#222222]" aria-label="{{ __('Clear search') }}">
                                         <i class="fa-solid fa-xmark text-[10px]"></i>
                                     </a>
-                                </div>
+                                </span>
                             @endif
                             @if($alpha && $alpha !== 'all')
-                                <div class="flex items-center gap-2 pl-3 pr-1 py-1 bg-white border border-slate-200 rounded-lg shadow-sm">
-                                    <span class="text-[11px] font-bold text-slate-400">Alphabet:</span>
-                                    <span class="text-xs font-black text-indigo-600 uppercase">{{ $alpha }}</span>
-                                    <a href="{{ route('portal.journals', array_merge(request()->except('alpha'))) }}" 
-                                       class="w-5 h-5 flex items-center justify-center rounded-md hover:bg-red-50 text-slate-300 hover:text-red-500 transition-colors">
+                                <span class="tf-badge-neutral gap-1.5">
+                                    <span>{{ __('Index') }}: {{ strtoupper($alpha) }}</span>
+                                    <a href="{{ route('portal.journals', array_merge(request()->except('alpha'))) }}"
+                                       class="text-[#555555] hover:text-[#222222]" aria-label="{{ __('Clear index') }}">
                                         <i class="fa-solid fa-xmark text-[10px]"></i>
                                     </a>
-                                </div>
+                                </span>
                             @endif
-                            <a href="{{ route('portal.journals') }}" class="text-[11px] font-bold text-slate-400 hover:text-indigo-600 tracking-tight ml-1 transition-colors">Clear All</a>
+                            <a href="{{ route('portal.journals') }}" class="tf-link text-xs font-semibold">
+                                {{ __('Clear all') }}
+                            </a>
                         </div>
                     @endif
                 </div>
 
                 {{-- Journal Cards Grid --}}
                 @if($journals->count() > 0)
-                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                         @foreach($journals as $journal)
                             <x-site.journal-card :journal="$journal" :brand-color="$brandColor" />
                         @endforeach
                     </div>
 
                     {{-- Pagination --}}
-                    <div class="mt-16">
-                        {{ $journals->links() }}
-                    </div>
-                @else
-                    {{-- Professional Empty State --}}
-                    <div class="bg-white rounded-3xl border border-slate-200 border-dashed p-20 text-center shadow-sm">
-                        <div class="w-24 h-24 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-8 relative">
-                            <i class="fa-solid fa-book-open-reader text-4xl text-slate-200"></i>
-                            <div class="absolute -right-1 -bottom-1 w-8 h-8 bg-white rounded-full border border-slate-100 flex items-center justify-center shadow-sm">
-                                <i class="fa-solid fa-ban text-red-400 text-xs"></i>
-                            </div>
+                    @if($journals->hasPages())
+                        <div class="mt-10 pt-4 border-t border-[#DCDCDC]">
+                            {{ $journals->links() }}
                         </div>
-                        <h3 class="text-2xl font-black text-slate-900 mb-3">No Journals Cataloged</h3>
-                        <p class="text-slate-500 max-w-sm mx-auto mb-10 font-medium leading-relaxed">
-                            We couldn't find any journals matching your current criteria. Broaden your search or explore all archives.
+                    @endif
+                @else
+                    {{-- Editorial Empty State --}}
+                    <div class="bg-[#F4F4F4] border border-[#DCDCDC] rounded-[3px] p-12 text-center">
+                        <i class="fa-solid fa-book-open text-3xl text-[#777777] mb-3"></i>
+                        <h2 class="tf-h2 mb-2">{{ __('No Journals Found') }}</h2>
+                        <p class="text-sm text-[#555555] max-w-md mx-auto mb-6 leading-relaxed">
+                            {{ __('We could not find any journals matching your current criteria. Try broadening your search or clearing active filters.') }}
                         </p>
-                        <a href="{{ route('portal.journals') }}" 
-                           class="inline-flex items-center gap-3 px-8 py-4 bg-indigo-600 text-white font-black rounded-2xl shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition-all tracking-tight text-xs">
-                            <i class="fa-solid fa-arrow-rotate-left"></i>
-                            Discover all publications
+                        <a href="{{ route('portal.journals') }}" class="tf-btn-primary">
+                            <i class="fa-solid fa-arrow-rotate-left text-xs"></i>
+                            <span>{{ __('View All Journals') }}</span>
                         </a>
                     </div>
                 @endif
@@ -208,7 +210,6 @@
 <style>
     .custom-scrollbar::-webkit-scrollbar { width: 5px; }
     .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-    .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
-    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #DCDCDC; border-radius: 2px; }
 </style>
 @endsection

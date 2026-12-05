@@ -24,9 +24,13 @@ class SiteLayoutComposer
             return $this->loadSiteMenus();
         });
 
+        $primaryMenu = $menus['primary']['items'] ?? collect();
+        $isCustomPrimaryMenu = (bool) ($menus['primary']['is_custom'] ?? $primaryMenu->isNotEmpty());
+
         // Share data with the view
         $view->with([
-            'primaryMenu' => $menus['primary']['items'] ?? collect(),
+            'primaryMenu' => $primaryMenu,
+            'isCustomPrimaryMenu' => $isCustomPrimaryMenu,
             'userMenu' => $menus['user']['items'] ?? collect(),
             'footerMenu' => $menus['footer']['items'] ?? collect(),
         ]);
@@ -38,9 +42,10 @@ class SiteLayoutComposer
     protected function loadSiteMenus(): array
     {
         $menus = [];
+        $areas = array_unique(array_merge(array_keys(NavigationMenu::getAreas()), ['footer']));
 
-        foreach (NavigationMenu::getAreas() as $area => $name) {
-            $menu = NavigationMenu::where('journal_id', null)
+        foreach ($areas as $area) {
+            $menu = NavigationMenu::whereNull('journal_id')
                 ->where('area_name', $area)
                 ->where('is_active', true)
                 ->with(['assignments' => function ($query) {
@@ -58,6 +63,7 @@ class SiteLayoutComposer
             $menus[$area] = [
                 'menu' => $menu,
                 'items' => $items,
+                'is_custom' => (bool) ($menu && $items->isNotEmpty()),
             ];
         }
 
@@ -91,7 +97,7 @@ class SiteLayoutComposer
                     'icon' => $item->icon,
                     'target' => $item->target ?? '_self',
                     'resolved_url' => $this->resolveItemUrl($item),
-                    'is_divider' => false,
+                    'is_divider' => $item->type === 'divider',
                     'children' => $assignment->children->filter(fn($c) => $c->item && $c->item->is_active)
                         ->map(function ($child) {
                             $childItem = $child->item;
@@ -101,11 +107,12 @@ class SiteLayoutComposer
                                 'icon' => $childItem->icon,
                                 'target' => $childItem->target ?? '_self',
                                 'resolved_url' => $this->resolveItemUrl($childItem),
-                                'is_divider' => false,
+                                'is_divider' => $childItem->type === 'divider',
                             ];
                         }),
                 ];
-            });
+            })
+            ->values();
     }
 
     /**
@@ -113,6 +120,10 @@ class SiteLayoutComposer
      */
     private function resolveItemUrl($item): string
     {
+        if ($item->type === 'divider') {
+            return '#';
+        }
+
         if ($item->type === 'custom' && $item->url) {
             return $item->url;
         }
@@ -125,7 +136,14 @@ class SiteLayoutComposer
             }
         }
 
-        // TODO: Handle page type
+        if ($item->type === 'page' && !empty($item->path)) {
+            try {
+                return route('site.page', ['slug' => $item->path]);
+            } catch (\Exception $e) {
+                return '#';
+            }
+        }
+
         return '#';
     }
 }

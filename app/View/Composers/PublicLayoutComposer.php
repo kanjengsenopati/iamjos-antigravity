@@ -2,9 +2,9 @@
 
 namespace App\View\Composers;
 
+use App\Models\Journal;
 use App\Models\NavigationMenu;
-use App\Models\NavigationMenuItem;
-use App\Models\SidebarBlock;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class PublicLayoutComposer
@@ -14,72 +14,81 @@ class PublicLayoutComposer
      */
     public function compose(View $view): void
     {
-        $journal = current_journal();
+        $journal = PublicSidebarComposer::resolveJournal($view);
 
         if (!$journal) {
+            $view->with([
+                'primaryMenu' => collect(),
+                'primaryNavItems' => collect(),
+                'isCustomPrimaryMenu' => false,
+                'userMenu' => collect(),
+                'userNavItems' => collect(),
+                'footerMenu' => collect(),
+                'footerNavItems' => collect(),
+            ]);
             return;
         }
 
-        // Fetch Primary Menu Items (area_name = 'primary')
-        $primaryMenu = $this->getMenuItems($journal->id, NavigationMenu::AREA_PRIMARY);
+        $navData = $this->composeNavigationData($journal);
+        $sidebarBlocks = PublicSidebarComposer::resolveBlocksForJournal($journal, 'right');
 
-        // FALLBACK: If no custom primary menu exists, use OJS 3.3 defaults
-        if ($primaryMenu->isEmpty()) {
-            $primaryMenu = $this->getDefaultOJSMenu($journal);
-        }
-
-        // Fetch User Menu Items (area_name = 'user')
-        $userMenu = $this->getMenuItems($journal->id, NavigationMenu::AREA_USER);
-
-        // Fetch Footer Menu Items (area_name = 'footer')
-        $footerMenu = $this->getMenuItems($journal->id, 'footer');
-
-        // Fetch Active Sidebar Blocks
-        $sidebarBlocks = SidebarBlock::where('journal_id', $journal->id)
-            ->where('is_active', true)
-            ->orderBy('order')
-            ->get();
-
-        // Share data with the view
-        $view->with([
-            'primaryMenu' => $primaryMenu,
-            'userMenu' => $userMenu,
-            'footerMenu' => $footerMenu,
-            'sidebarBlocks' => $sidebarBlocks ?? collect(),
+        $view->with(array_merge($navData, [
             'journal' => $journal,
-        ]);
+            'sidebarBlocks' => $sidebarBlocks,
+        ]));
+    }
+
+    /**
+     * Single source of truth for journal navigation menus and custom-menu detection.
+     */
+    public function composeNavigationData(Journal $journal): array
+    {
+        $primaryMenu = $this->getMenuItems($journal, NavigationMenu::AREA_PRIMARY);
+        $isCustomPrimaryMenu = $primaryMenu->isNotEmpty();
+
+        $userMenu = $this->getMenuItems($journal, NavigationMenu::AREA_USER);
+        $footerMenu = $this->getMenuItems($journal, 'footer');
+
+        return [
+            'primaryMenu' => $primaryMenu,
+            'primaryNavItems' => $primaryMenu,
+            'isCustomPrimaryMenu' => $isCustomPrimaryMenu,
+            'userMenu' => $userMenu,
+            'userNavItems' => $userMenu,
+            'footerMenu' => $footerMenu,
+            'footerNavItems' => $footerMenu,
+        ];
     }
 
     /**
      * Get menu items for a specific area as a tree structure.
+     * Returns an empty collection when no active DB menu with active items exists.
      */
-    protected function getMenuItems(string $journalId, string $area): \Illuminate\Support\Collection
+    protected function getMenuItems(Journal $journal, string $area): Collection
     {
-        // First, get the active menu for this area and journal
-        $menu = NavigationMenu::where('journal_id', $journalId)
+        $menu = NavigationMenu::where('journal_id', $journal->id)
             ->where('area_name', $area)
             ->where('is_active', true)
             ->first();
 
         if (!$menu) {
-            return collect([]);
+            return collect();
         }
 
-        // Return the mapped items tree structure
-        return $this->buildNavItems($menu);
+        return $this->buildNavItems($menu, $journal);
     }
 
     /**
-     * Build navigation items from menu assignments
+     * Build navigation items from menu assignments.
      */
-    protected function buildNavItems(NavigationMenu $menu): \Illuminate\Support\Collection
+    protected function buildNavItems(NavigationMenu $menu, Journal $journal): Collection
     {
         $assignments = $menu->rootAssignments()
             ->with(['item', 'children.item'])
             ->get();
 
-        return $assignments->filter(fn($a) => $a->item && $a->item->is_active)
-            ->map(function ($assignment) {
+        return $assignments->filter(fn ($a) => $a->item && $a->item->is_active)
+            ->map(function ($assignment) use ($journal) {
                 $item = $assignment->item;
 
                 return (object) [
@@ -87,28 +96,30 @@ class PublicLayoutComposer
                     'label' => $item->title,
                     'icon' => $item->icon,
                     'target' => $item->target ?? '_self',
-                    'resolved_url' => $this->resolveItemUrl($item),
+                    'resolved_url' => $this->resolveItemUrl($item, $journal),
                     'is_divider' => false,
-                    'children' => $assignment->children->filter(fn($c) => $c->item && $c->item->is_active)
-                        ->map(function ($child) {
+                    'children' => $assignment->children->filter(fn ($c) => $c->item && $c->item->is_active)
+                        ->map(function ($child) use ($journal) {
                             $childItem = $child->item;
                             return (object) [
                                 'id' => $childItem->id,
                                 'label' => $childItem->title,
                                 'icon' => $childItem->icon,
                                 'target' => $childItem->target ?? '_self',
-                                'resolved_url' => $this->resolveItemUrl($childItem),
+                                'resolved_url' => $this->resolveItemUrl($childItem, $journal),
                                 'is_divider' => false,
                             ];
-                        }),
+                        })
+                        ->values(),
                 ];
-            });
+            })
+            ->values();
     }
 
     /**
-     * Resolve the URL for a menu item.
+     * Resolve the URL for a menu item within the journal context.
      */
-    protected function resolveItemUrl($item): string
+    protected function resolveItemUrl($item, Journal $journal): string
     {
         if ($item->type === 'custom' && $item->url) {
             return $item->url;
@@ -116,105 +127,24 @@ class PublicLayoutComposer
 
         if ($item->type === 'route' && $item->route_name) {
             try {
-                $params = [];
-                // Add journal slug if route requires it
                 if (str_contains($item->route_name, 'journal.')) {
-                    $journal = current_journal();
-                    if ($journal) {
-                        $params = array_merge(['journal' => $journal->slug], $params);
-                    }
+                    return route($item->route_name, ['journal' => $journal->slug]);
                 }
-                return route($item->route_name, $params);
-            } catch (\Exception $e) {
+
+                return route($item->route_name);
+            } catch (\Throwable $e) {
                 return '#';
             }
         }
 
         if ($item->type === 'page' && $item->path) {
-            $journal = current_journal();
-            if ($journal) {
+            try {
                 return route('journal.custom-page', ['journal' => $journal->slug, 'path' => $item->path]);
+            } catch (\Throwable $e) {
+                return '#';
             }
         }
 
         return '#';
-    }
-
-    /**
-     * Generate default OJS 3.3 menu structure.
-     * Returns a collection of objects mimicking NavigationItem structure.
-     * Order: Current | Archives | Announcements | About (Dropdown)
-     */
-    protected function getDefaultOJSMenu($journal): \Illuminate\Support\Collection
-    {
-        $menu = collect([]);
-
-        // 1. CURRENT (First item in OJS 3.3)
-        $menu->push((object)[
-            'label' => 'Current',
-            'resolved_url' => route('journal.public.current', ['journal' => $journal->slug]),
-            'children' => collect([]),
-            'target' => '_self',
-            'type' => 'route',
-            'is_active' => true,
-        ]);
-
-        // 2. ARCHIVES
-        $menu->push((object)[
-            'label' => 'Archives',
-            'resolved_url' => route('journal.public.archives', ['journal' => $journal->slug]),
-            'children' => collect([]),
-            'target' => '_self',
-            'type' => 'route',
-            'is_active' => true,
-        ]);
-
-        // 3. ANNOUNCEMENTS (Conditional - only if enabled)
-        if ($journal->enable_announcements) {
-            $menu->push((object)[
-                'label' => 'Announcements',
-                'resolved_url' => route('journal.announcement.index', ['journal' => $journal->slug]),
-                'children' => collect([]),
-                'target' => '_self',
-                'type' => 'route',
-                'is_active' => true,
-            ]);
-        }
-
-        // 4. ABOUT (Dropdown)
-        $aboutChildren = collect([
-            (object)[
-                'label' => 'About the Journal',
-                'resolved_url' => route('journal.public.about', ['journal' => $journal->slug]),
-                'target' => '_self',
-                'type' => 'route',
-                'is_active' => true,
-            ],
-            (object)[
-                'label' => 'Submissions',
-                'resolved_url' => route('journal.public.author-guidelines', ['journal' => $journal->slug]),
-                'target' => '_self',
-                'type' => 'route',
-                'is_active' => true,
-            ],
-            (object)[
-                'label' => 'Editorial Team',
-                'resolved_url' => route('journal.public.editorial-team', ['journal' => $journal->slug]),
-                'target' => '_self',
-                'type' => 'route',
-                'is_active' => true,
-            ],
-        ]);
-
-        $menu->push((object)[
-            'label' => 'About',
-            'resolved_url' => '#',
-            'children' => $aboutChildren,
-            'target' => '_self',
-            'type' => 'dropdown',
-            'is_active' => true,
-        ]);
-
-        return $menu;
     }
 }

@@ -7,4 +7,5 @@
 @source "../js/**/*.js";
 @source "../../app/Livewire/**/*.php";
 @source "../../app/Http/Livewire/**/*.php";
+@source "../../app/Support/**/*.php";
 @source "../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php";

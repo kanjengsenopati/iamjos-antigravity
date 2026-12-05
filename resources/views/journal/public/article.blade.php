@@ -112,7 +112,7 @@
     $articleUrl = route('journal.public.article', ['journal' => $journal->slug, 'article' => $article->seq_id]);
 @endphp
 
-<x-layouts.public :journal="$journal" :settings="$settings" :title="$pubTitle . ' | ' . $journal->name" :canonical="$articleUrl" :article="true">
+<x-layouts.public :journal="$journal" :settings="$settings" :title="$pubTitle . ' | ' . $journal->name" :canonical="$articleUrl" :article="true" :hide-sidebar="true">
 
 
 
@@ -345,64 +345,28 @@
     </script>
 
     {{-- ============================================ --}}
-    {{-- BREADCRUMB NAVIGATION --}}
-    {{-- ============================================ --}}
-    <nav class="text-xs text-[#555555] mb-5" aria-label="Breadcrumb">
-        <ol class="flex flex-wrap items-center gap-1.5">
-            <li>
-                <a href="{{ route('journal.public.home', $journal->slug) }}"
-                    class="tf-link">
-                    Home
-                </a>
-            </li>
-            <li class="text-[#999999]">/</li>
-            <li>
-                <a href="{{ route('journal.public.archives', $journal->slug) }}"
-                    class="tf-link">
-                    Archives
-                </a>
-            </li>
-            @if ($issue)
-                <li class="text-[#999999]">/</li>
-                <li>
-                    <a href="{{ route('journal.public.issue', [$journal->slug, $issue->seq_id]) }}"
-                        class="tf-link">
-                        Vol. {{ $issue->volume }} No. {{ $issue->number }} ({{ $issue->year }})
-                    </a>
-                </li>
-            @endif
-            <li class="text-[#999999]">/</li>
-            <li class="text-[#222222] font-medium truncate max-w-xs">
-                {{ Str::limit($article->title, 40) }}
-            </li>
-        </ol>
-    </nav>
-
-    {{-- ============================================ --}}
     {{-- 2-COLUMN LAYOUT: MAIN CONTENT + SIDEBAR --}}
-    {{-- OJS 3.3 FLAT DESIGN (NO CARDS) --}}
+    {{-- T&F EDITORIAL CRISP DESIGN --}}
     {{-- ============================================ --}}
-    <div class="flex flex-col lg:flex-row gap-12">
+    <div class="flex flex-col lg:flex-row gap-10">
 
         {{-- ================= LEFT COLUMN (MAIN CONTENT - 75%) ================= --}}
         <main class="w-full lg:w-3/4 min-w-0 space-y-10">
 
             {{-- PREVIEW MODE BANNER (OJS STYLE) --}}
             @if (request()->has('preview') || request()->boolean('preview') || !empty($isPreview))
-                <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 shadow-xs flex items-center gap-3.5 mb-6">
-                    <div class="flex-shrink-0 w-9 h-9 rounded-lg bg-amber-500 text-white flex items-center justify-center font-bold text-sm shadow-xs">
-                        <i class="fa-solid fa-eye text-base"></i>
-                    </div>
+                <div class="p-3.5 rounded-[3px] bg-[#FDF8EC] border border-[#E8D39E] border-l-[3px] border-l-[#D94E1F] text-[#222222] flex items-start gap-3 mb-6">
+                    <i class="fa-solid fa-eye text-[#D94E1F] mt-0.5 shrink-0"></i>
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-2">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-200/80 text-amber-950">
+                            <span class="tf-badge-oa">
                                 {{ app()->getLocale() === 'id' ? 'MODE PRATINJAU' : 'PREVIEW MODE' }}
                             </span>
-                            <span class="text-xs font-semibold text-amber-800">
+                            <span class="text-xs font-bold text-[#222222]">
                                 {{ app()->getLocale() === 'id' ? 'Naskah Belum Diterbitkan' : 'Unpublished Manuscript' }}
                             </span>
                         </div>
-                        <p class="text-xs text-amber-800/90 mt-0.5 leading-normal">
+                        <p class="text-xs text-[#555555] mt-1 leading-normal">
                             {{ app()->getLocale() === 'id'
                                 ? 'Ini adalah tampilan pratinjau (preview) naskah yang belum diterbitkan secara resmi. Akses ini hanya tersedia untuk kebutuhan peninjauan editorial.'
                                 : 'This is an unpublished preview of this article for editorial review purposes. It is not publicly accessible.' }}
@@ -468,16 +432,15 @@
                 $doi = $article->currentPublication->doi ?? $article->doi;
             @endphp
             @if ($doi)
-                <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-bold text-slate-700">DOI:</span>
+                <div class="flex items-center gap-2 flex-wrap text-sm">
+                    <span class="font-bold text-[#222222]">DOI:</span>
                     <a href="https://doi.org/{{ $doi }}" target="_blank"
-                        class="text-primary-600 hover:underline break-all">
+                        class="tf-link break-all">
                         https://doi.org/{{ $doi }}
                     </a>
                 </div>
             @endif
 
-            {{-- 4. KEYWORDS --}}
             {{-- 4. KEYWORDS --}}
             @php
                 $rawKeywords = $article->currentPublication->keywords ?? $article->keywords;
@@ -492,15 +455,15 @@
             @endphp
 
             @if (!empty($keywords))
-                <div class="mb-6">
-                    <span class="font-bold text-slate-700">Keywords:</span>
-                    <span class="text-slate-600">
+                <div class="mb-6 text-sm">
+                    <span class="font-bold text-[#222222]">Keywords:</span>
+                    <span class="text-[#333333]">
                         @foreach ($keywords as $keyword)
                             @if (!$loop->first)
                                 ,
                             @endif
                             <a href="{{ route('journal.public.search', ['journal' => $journal->slug, 'q' => $keyword]) }}"
-                                class="hover:text-primary-600 hover:underline">{{ $keyword }}</a>
+                                class="tf-link">{{ $keyword }}</a>
                         @endforeach
                     </span>
                 </div>
@@ -518,10 +481,9 @@
                 </div>
             @endif
 
-            {{-- 6. DOWNLOADS CHART (Orange Underline) --}}
-            <div class="pt-6">
-                <h3
-                    class="text-xl font-bold text-slate-800 border-b-4 border-orange-400 inline-block mb-6 pb-1 uppercase tracking-wide">
+            {{-- 6. DOWNLOADS CHART --}}
+            <div class="pt-6 border-t border-[#DCDCDC]">
+                <h3 class="tf-h2 mb-5">
                     Downloads
                 </h3>
 
@@ -602,11 +564,11 @@
             {{-- OJS: <section class="item references"> with <p> per citation --}}
             {{-- Source: pkp/ojs article_details.tpl --}}
             @if (!empty($parsedRefs))
-                <section class="item references pt-6" id="references">
-                    <h2 class="text-xl font-bold text-slate-800 border-b-4 border-orange-400 inline-block mb-4 pb-1 uppercase tracking-wide">
+                <section class="item references pt-6 border-t border-[#DCDCDC]" id="references">
+                    <h2 class="tf-h2 mb-4">
                         References
                     </h2>
-                    <div class="value space-y-2 text-slate-600 text-sm leading-relaxed">
+                    <div class="value space-y-2 text-[#333333] text-sm leading-relaxed">
                         @foreach ($parsedRefs as $ref)
                             @php
                                 // Escape the reference text, then linkify URLs (OJS: getRawCitationWithLinks())
@@ -637,11 +599,11 @@
                 @php
                     $rawRefText = $article->currentPublication->references ?? $article->references;
                 @endphp
-                <section class="item references pt-6" id="references">
-                    <h2 class="text-xl font-bold text-slate-800 border-b-4 border-orange-400 inline-block mb-4 pb-1 uppercase tracking-wide">
+                <section class="item references pt-6 border-t border-[#DCDCDC]" id="references">
+                    <h2 class="tf-h2 mb-4">
                         References
                     </h2>
-                    <div class="value text-slate-600 text-sm leading-relaxed">
+                    <div class="value text-[#333333] text-sm leading-relaxed">
                         {!! nl2br(e($rawRefText)) !!}
                     </div>
                 </section>
@@ -652,24 +614,24 @@
                 $citingSubmissions = $article->getCitingSubmissions();
             @endphp
             @if ($citingSubmissions->isNotEmpty())
-                <section class="item cited-by pt-6" id="citedBy">
-                    <h2 class="text-xl font-bold text-slate-800 border-b-4 border-orange-400 inline-block mb-4 pb-1 uppercase tracking-wide">
+                <section class="item cited-by pt-6 border-t border-[#DCDCDC]" id="citedBy">
+                    <h2 class="tf-h2 mb-4">
                         Cited By
                     </h2>
-                    <div class="space-y-4 text-slate-700 text-sm">
+                    <div class="space-y-4 text-[#333333] text-sm">
                         @foreach ($citingSubmissions as $citing)
                             @php
                                 $citingAuthors = $citing->currentPublication->authors ?? $citing->authors;
                                 $authorsText = $citingAuthors ? $citingAuthors->map(fn($a) => trim($a->first_name . ' ' . $a->last_name))->implode(', ') : '';
                             @endphp
-                            <div class="border-l-4 border-primary-200 pl-4 py-1">
-                                <p class="font-medium text-slate-800">
-                                    <a href="{{ route('journal.public.article', ['journal' => $citing->journal->slug, 'article' => $citing->seq_id]) }}" class="text-primary-600 hover:underline">
+                            <div class="border-l-[3px] border-[var(--tf-primary)] pl-4 py-1">
+                                <p class="font-medium text-[#222222]">
+                                    <a href="{{ route('journal.public.article', ['journal' => $citing->journal->slug, 'article' => $citing->seq_id]) }}" class="tf-link">
                                         {{ $citing->currentPublication->title ?? $citing->title }}
                                     </a>
                                 </p>
-                                <p class="text-slate-600 mt-1">{{ $authorsText }}</p>
-                                <p class="text-slate-500 text-xs mt-1">
+                                <p class="text-[#555555] mt-1">{{ $authorsText }}</p>
+                                <p class="text-[#555555] text-xs mt-1">
                                     {{ $citing->journal->name }}, Vol. {{ $citing->issue->volume ?? '-' }} No. {{ $citing->issue->number ?? '-' }} ({{ $citing->issue->year ?? '-' }})
                                 </p>
                             </div>
@@ -678,13 +640,13 @@
                 </section>
             @endif
 
-            {{-- 8. SIMILAR ARTICLES (Blue Header) --}}
+            {{-- 8. SIMILAR ARTICLES --}}
             @if ($relatedArticles && $relatedArticles->isNotEmpty())
-                <div class="pt-8 border-t border-slate-200">
-                    <h3 class="text-xl font-bold text-primary-700 mb-4">
-                        <i class="fa-solid fa-newspaper mr-2"></i>Similar Articles
+                <div class="pt-6 border-t border-[#DCDCDC]">
+                    <h3 class="tf-h2 mb-4">
+                        <i class="fa-solid fa-newspaper mr-2 text-[var(--tf-primary)]"></i>Similar Articles
                     </h3>
-                    <div class="space-y-3 text-slate-700">
+                    <div class="space-y-3 text-sm text-[#333333]">
                         @foreach ($relatedArticles as $related)
                             <div>
                                 @php
@@ -717,17 +679,17 @@
                                 @endphp
                                 {{ $authors }},
                                 <a href="{{ route('journal.public.article', ['journal' => $journal->slug, 'article' => $related->seq_id]) }}"
-                                    class="hover:text-primary-600 hover:underline font-medium">
+                                    class="tf-link font-medium">
                                     {{ $related->title }}
                                 </a>,
-                                <a href="{{ $issueLink }}" class="hover:text-primary-600 hover:underline">
+                                <a href="{{ $issueLink }}" class="tf-link">
                                     {{ $issueText }}
                                 </a>
                                 @if (!empty($related->doi))
-                                    <div class="text-sm mt-0.5">
-                                        <span class="font-bold text-slate-600">DOI:</span>
+                                    <div class="text-xs mt-0.5">
+                                        <span class="font-bold text-[#333333]">DOI:</span>
                                         <a href="https://doi.org/{{ $related->doi }}" target="_blank"
-                                            class="text-primary-600 hover:underline">
+                                            class="tf-link">
                                             https://doi.org/{{ $related->doi }}
                                         </a>
                                     </div>
@@ -748,60 +710,63 @@
             @if ($issue)
                 @if ($issue->cover_path)
                     <a href="{{ route('journal.public.issue', [$journal->slug, $issue->seq_id ?? $issue->id]) }}"
-                        class="block hover:opacity-90 transition group">
+                        class="block hover:opacity-95 transition">
                         <img src="{{ Storage::disk('public')->url($issue->cover_path) }}" alt="{{ $issue->title }}"
-                            class="w-full rounded shadow-md border border-slate-200">
+                            class="w-full rounded-[2px] border border-[#DCDCDC]">
                     </a>
                 @endif
             @endif
 
-            {{-- FULL TEXT BUTTONS (Teal/OJS Style) --}}
-            <div class="bg-slate-50 p-5 rounded border border-slate-200">
-                <h4 class="font-bold text-slate-700 text-xs uppercase mb-3 tracking-wider flex items-center gap-2">
-                    <i class="fa-solid fa-download"></i>
-                    Full Text
-                </h4>
-
-                @if ($article->galleys && $article->galleys->isNotEmpty())
-                    <div class="space-y-2">
-                        @foreach ($article->galleys as $galley)
-                            @php
-                                $downloadRoute = route('journal.article.galley', ['journal' => $journal->slug, 'article' => $article->seq_id, 'galley' => $galley->seq_id ?? $galley->id]);
-                            @endphp
-                            <a href="{{ $downloadRoute }}"
-                                class="flex items-center justify-center w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2.5 px-4 rounded transition shadow-sm gap-2">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
-                                    </path>
-                                </svg>
-                                {{ $galley->label ?? 'PDF' }}
-                            </a>
-                        @endforeach
-                    </div>
-                @else
-                    <p class="text-sm text-slate-400 italic text-center py-4">
-                        <i class="fa-solid fa-file-circle-xmark mr-1"></i>
-                        No files available.
-                    </p>
-                @endif
+            {{-- FULL TEXT BUTTONS --}}
+            <div class="tf-card overflow-hidden">
+                <div class="tf-card-header flex items-center gap-2">
+                    <i class="fa-solid fa-download text-[var(--tf-primary)] text-xs"></i>
+                    <h4 class="tf-card-title">Full Text</h4>
+                </div>
+                <div class="p-4">
+                    @if ($article->galleys && $article->galleys->isNotEmpty())
+                        <div class="space-y-2">
+                            @foreach ($article->galleys as $galley)
+                                @php
+                                    $downloadRoute = route('journal.article.galley', ['journal' => $journal->slug, 'article' => $article->seq_id, 'galley' => $galley->seq_id ?? $galley->id]);
+                                @endphp
+                                <a href="{{ $downloadRoute }}"
+                                    class="tf-btn-primary w-full justify-center">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                                        </path>
+                                    </svg>
+                                    {{ $galley->label ?? 'PDF' }}
+                                </a>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="text-sm text-[#555555] text-center py-3">
+                            <i class="fa-solid fa-file-circle-xmark mr-1"></i>
+                            No files available.
+                        </p>
+                    @endif
+                </div>
             </div>
-
-
 
             {{-- ISSUE INFORMATION --}}
             @if ($issue)
-                <div class="bg-slate-50 p-5 rounded border border-slate-200">
-                    <h4 class="font-bold text-slate-700 text-xs uppercase mb-3 tracking-wider">Issue</h4>
-                    <a href="{{ route('journal.public.issue', [$journal->slug, $issue->seq_id ?? $issue->id]) }}"
-                        class="block hover:text-primary-600 transition">
-                        <p class="font-semibold text-slate-800">
-                            Vol. {{ $issue->volume }} No. {{ $issue->number }} ({{ $issue->year }})
-                        </p>
-                        @if ($issue->title)
-                            <p class="text-sm text-slate-500 mt-1">{{ $issue->title }}</p>
-                        @endif
-                    </a>
+                <div class="tf-card overflow-hidden">
+                    <div class="tf-card-header">
+                        <h4 class="tf-card-title">Issue</h4>
+                    </div>
+                    <div class="p-4">
+                        <a href="{{ route('journal.public.issue', [$journal->slug, $issue->seq_id ?? $issue->id]) }}"
+                            class="block group">
+                            <p class="font-semibold text-[#222222] group-hover:text-[var(--tf-link)] group-hover:underline">
+                                Vol. {{ $issue->volume }} No. {{ $issue->number }} ({{ $issue->year }})
+                            </p>
+                            @if ($issue->title)
+                                <p class="text-xs text-[#555555] mt-1">{{ $issue->title }}</p>
+                            @endif
+                        </a>
+                    </div>
                 </div>
             @endif
 
@@ -810,73 +775,80 @@
                 $citations = $citationService->getAllFormats($article);
             @endphp
 
-            <div x-data="{ format: 'APA', citations: @js($citations) }" class="bg-slate-50 p-5 rounded border border-slate-200">
-                <h4 class="font-bold text-slate-700 text-xs uppercase mb-3 tracking-wider">
-                    More Citation Formats
-                </h4>
+            <div x-data="{ format: 'APA', citations: @js($citations) }" class="tf-card overflow-hidden">
+                <div class="tf-card-header">
+                    <h4 class="tf-card-title">
+                        More Citation Formats
+                    </h4>
+                </div>
+                <div class="p-4">
+                    <select x-model="format" class="tf-input w-full mb-3 text-xs p-2 bg-white">
+                        <template x-for="(v, k) in citations" :key="k">
+                            <option x-text="k"></option>
+                        </template>
+                    </select>
 
-                <select x-model="format" class="w-full mb-3 border border-slate-300 rounded text-xs p-2 bg-white">
-                    <template x-for="(v, k) in citations" :key="k">
-                        <option x-text="k"></option>
-                    </template>
-                </select>
+                    <div x-ref="citationOutput" class="bg-[#F4F4F4] p-3 border border-[#DCDCDC] rounded-[2px] text-xs font-mono leading-relaxed break-words text-[#333333]"
+                        x-html="citations[format]"></div>
 
-                <div x-ref="citationOutput" class="bg-white p-3 border rounded text-xs italic font-mono leading-relaxed break-words"
-                    x-html="citations[format]"></div>
+                    <button type="button"
+                        @click="
+                            if ($refs.citationOutput) {
+                                navigator.clipboard.writeText($refs.citationOutput.innerText);
+                            }
+                            $el.innerText='Copied';
+                            setTimeout(()=> $el.innerText='Copy Citation',2000);
+                        "
+                        class="mt-3 text-xs font-semibold tf-link cursor-pointer">
+                        Copy Citation
+                    </button>
 
-                <button type="button"
-                    @click="
-                        if ($refs.citationOutput) {
-                            navigator.clipboard.writeText($refs.citationOutput.innerText);
-                        }
-                        $el.innerText='Copied';
-                        setTimeout(()=> $el.innerText='Copy Citation',2000);
-                    "
-                    class="mt-3 text-sm text-primary-600 hover:underline">
-                    Copy Citation
-                </button>
-
-                {{-- DOWNLOAD --}}
-                <div class="mt-5 border-t pt-3 text-xs text-slate-600">
-                    <p class="font-semibold mb-2">Download Citation</p>
-                    <a href="{{ route('citation.ris', ['journal' => $journal->slug, 'article' => $article->seq_id]) }}"
-                        class="block hover:underline">
-                        ⬇ EndNote / Zotero / Mendeley (RIS)
-                    </a>
-                    <a href="{{ route('citation.bibtex', ['journal' => $journal->slug, 'article' => $article->seq_id]) }}"
-                        class="block hover:underline">
-                        ⬇ BibTeX
-                    </a>
-                    <a href="{{ route('journal.article.jats', ['journal' => $journal->slug, 'article' => $article->seq_id]) }}"
-                        class="block hover:underline">
-                        ⬇ JATS XML
-                    </a>
+                    {{-- DOWNLOAD --}}
+                    <div class="mt-4 border-t border-[#E5E5E5] pt-3 text-xs text-[#333333] space-y-1.5">
+                        <p class="font-bold text-[#222222] mb-1.5">Download Citation</p>
+                        <a href="{{ route('citation.ris', ['journal' => $journal->slug, 'article' => $article->seq_id]) }}"
+                            class="block tf-link">
+                            ⬇ EndNote / Zotero / Mendeley (RIS)
+                        </a>
+                        <a href="{{ route('citation.bibtex', ['journal' => $journal->slug, 'article' => $article->seq_id]) }}"
+                            class="block tf-link">
+                            ⬇ BibTeX
+                        </a>
+                        <a href="{{ route('journal.article.jats', ['journal' => $journal->slug, 'article' => $article->seq_id]) }}"
+                            class="block tf-link">
+                            ⬇ JATS XML
+                        </a>
+                    </div>
                 </div>
             </div>
 
             {{-- ARTICLE METADATA --}}
-            <div class="bg-slate-50 p-5 rounded border border-slate-200">
-                <h4 class="font-bold text-slate-700 text-xs uppercase mb-3 tracking-wider">Article Info</h4>
-                <dl class="space-y-3 text-sm">
-                    @if ($publicationDate)
-                        <div>
-                            <dt class="text-xs font-bold text-slate-400 uppercase">Published</dt>
-                            <dd class="text-slate-800 mt-1">{{ $publicationDate->format('Y-m-d') }}</dd>
-                        </div>
-                    @endif
-                    @if ($article->section)
-                        <div>
-                            <dt class="text-xs font-bold text-slate-400 uppercase">Section</dt>
-                            <dd class="text-slate-800 mt-1">{{ $article->section->name }}</dd>
-                        </div>
-                    @endif
-                    @if ($article->pages)
-                        <div>
-                            <dt class="text-xs font-bold text-slate-400 uppercase">Pages</dt>
-                            <dd class="text-slate-800 mt-1">{{ $article->pages }}</dd>
-                        </div>
-                    @endif
-                </dl>
+            <div class="tf-card overflow-hidden">
+                <div class="tf-card-header">
+                    <h4 class="tf-card-title">Article Info</h4>
+                </div>
+                <div class="p-4">
+                    <dl class="space-y-3 text-sm">
+                        @if ($publicationDate)
+                            <div>
+                                <dt class="text-[11px] font-bold text-[#555555] uppercase">Published</dt>
+                                <dd class="text-[#222222] font-medium mt-0.5">{{ $publicationDate->format('d-M-Y') }}</dd>
+                            </div>
+                        @endif
+                        @if ($article->section)
+                            <div>
+                                <dt class="text-[11px] font-bold text-[#555555] uppercase">Section</dt>
+                                <dd class="text-[#222222] font-medium mt-0.5">{{ $article->section->name }}</dd>
+                            </div>
+                        @endif
+                        @if ($article->pages)
+                            <div>
+                                <dt class="text-[11px] font-bold text-[#555555] uppercase">Pages</dt>
+                                <dd class="text-[#222222] font-medium mt-0.5">{{ $article->pages }}</dd>
+                            </div>
+                        @endif
+                    </dl>
+                </div>
             </div>
 
             {{-- LICENSE --}}
@@ -887,56 +859,62 @@
                 $fundingInfo = $article->currentPublication?->funding_info ?? [];
             @endphp
             @if (!empty($fundingInfo) && is_array($fundingInfo))
-                <div class="bg-slate-50 p-5 rounded border border-slate-200">
-                    <h4 class="font-bold text-slate-700 text-xs uppercase mb-3 tracking-wider flex items-center gap-2">
-                        <i class="fa-solid fa-hand-holding-dollar text-slate-400"></i>
-                        Funding
-                    </h4>
-                    <ul class="space-y-2 text-sm text-slate-600">
-                        @foreach ($fundingInfo as $funder)
-                            @if (!empty($funder['funder_name']))
-                                <li>
-                                    <span class="font-medium text-slate-800">{{ $funder['funder_name'] }}</span>
-                                    @if (!empty($funder['award_number']))
-                                        <span class="text-slate-500"> — Grant: {{ $funder['award_number'] }}</span>
-                                    @endif
-                                    @if (!empty($funder['funder_doi']))
-                                        <a href="https://doi.org/{{ $funder['funder_doi'] }}" target="_blank"
-                                           class="ml-1 text-xs text-primary-500 hover:underline">
-                                            <i class="fa-solid fa-external-link-alt"></i>
-                                        </a>
-                                    @endif
-                                </li>
-                            @endif
-                        @endforeach
-                    </ul>
+                <div class="tf-card overflow-hidden">
+                    <div class="tf-card-header flex items-center gap-2">
+                        <i class="fa-solid fa-hand-holding-dollar text-[var(--tf-primary)] text-xs"></i>
+                        <h4 class="tf-card-title">Funding</h4>
+                    </div>
+                    <div class="p-4">
+                        <ul class="space-y-2 text-sm text-[#333333]">
+                            @foreach ($fundingInfo as $funder)
+                                @if (!empty($funder['funder_name']))
+                                    <li>
+                                        <span class="font-semibold text-[#222222]">{{ $funder['funder_name'] }}</span>
+                                        @if (!empty($funder['award_number']))
+                                            <span class="text-[#555555]"> — Grant: {{ $funder['award_number'] }}</span>
+                                        @endif
+                                        @if (!empty($funder['funder_doi']))
+                                            <a href="https://doi.org/{{ $funder['funder_doi'] }}" target="_blank"
+                                               class="ml-1 text-xs tf-link">
+                                                <i class="fa-solid fa-external-link-alt"></i>
+                                            </a>
+                                        @endif
+                                    </li>
+                                @endif
+                            @endforeach
+                        </ul>
+                    </div>
                 </div>
             @endif
 
             {{-- SHARE BUTTONS --}}
-            <div class="bg-slate-50 p-5 rounded border border-slate-200">
-                <h4 class="font-bold text-slate-700 text-xs uppercase mb-3 tracking-wider">Share</h4>
-                <div class="flex gap-2">
-                    <a href="https://twitter.com/intent/tweet?url={{ urlencode(url()->current()) }}&text={{ urlencode($article->title) }}"
-                        target="_blank" rel="noopener"
-                        class="flex-1 flex items-center justify-center py-2 rounded-lg bg-sky-100 text-sky-600 hover:bg-sky-200 transition-colors">
-                        <i class="fa-brands fa-x-twitter"></i>
-                    </a>
-                    <a href="https://www.facebook.com/sharer/sharer.php?u={{ urlencode(url()->current()) }}"
-                        target="_blank" rel="noopener"
-                        class="flex-1 flex items-center justify-center py-2 rounded-lg bg-blue-100 text-blue-600 hover:bg-blue-200 transition-colors">
-                        <i class="fa-brands fa-facebook-f"></i>
-                    </a>
-                    <a href="https://www.linkedin.com/shareArticle?mini=true&url={{ urlencode(url()->current()) }}&title={{ urlencode($article->title) }}"
-                        target="_blank" rel="noopener"
-                        class="flex-1 flex items-center justify-center py-2 rounded-lg bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors">
-                        <i class="fa-brands fa-linkedin-in"></i>
-                    </a>
-                    <a href="https://api.whatsapp.com/send?text={{ urlencode($article->title . ' ' . url()->current()) }}"
-                        target="_blank" rel="noopener"
-                        class="flex-1 flex items-center justify-center py-2 rounded-lg bg-green-100 text-green-600 hover:bg-green-200 transition-colors">
-                        <i class="fa-brands fa-whatsapp"></i>
-                    </a>
+            <div class="tf-card overflow-hidden">
+                <div class="tf-card-header">
+                    <h4 class="tf-card-title">Share</h4>
+                </div>
+                <div class="p-4">
+                    <div class="flex gap-2">
+                        <a href="https://twitter.com/intent/tweet?url={{ urlencode(url()->current()) }}&text={{ urlencode($article->title) }}"
+                            target="_blank" rel="noopener"
+                            class="tf-btn-utility flex-1 py-2" aria-label="Share on X">
+                            <i class="fa-brands fa-x-twitter"></i>
+                        </a>
+                        <a href="https://www.facebook.com/sharer/sharer.php?u={{ urlencode(url()->current()) }}"
+                            target="_blank" rel="noopener"
+                            class="tf-btn-utility flex-1 py-2" aria-label="Share on Facebook">
+                            <i class="fa-brands fa-facebook-f"></i>
+                        </a>
+                        <a href="https://www.linkedin.com/shareArticle?mini=true&url={{ urlencode(url()->current()) }}&title={{ urlencode($article->title) }}"
+                            target="_blank" rel="noopener"
+                            class="tf-btn-utility flex-1 py-2" aria-label="Share on LinkedIn">
+                            <i class="fa-brands fa-linkedin-in"></i>
+                        </a>
+                        <a href="https://api.whatsapp.com/send?text={{ urlencode($article->title . ' ' . url()->current()) }}"
+                            target="_blank" rel="noopener"
+                            class="tf-btn-utility flex-1 py-2" aria-label="Share on WhatsApp">
+                            <i class="fa-brands fa-whatsapp"></i>
+                        </a>
+                    </div>
                 </div>
             </div>
 
