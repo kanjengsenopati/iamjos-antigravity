@@ -9,10 +9,7 @@
                  class="w-full h-full object-contain"
                  loading="lazy">
         @else
-            <div class="w-16 h-20 rounded-[2px] border border-[#CCCCCC] flex items-center justify-center text-white text-xl font-bold"
-                 style="background-color: var(--tf-primary);">
-                {{ strtoupper(substr($journal->abbreviation ?? $journal->name, 0, 2)) }}
-            </div>
+            <x-site.journal-cover-mock :journal="$journal" size="md" />
         @endif
 
         {{-- Accreditation Badge --}}

@@ -59,6 +59,7 @@ class SiteAdminController extends Controller
             'public_typography_preset'      => $theme['typography_preset'],
             'public_header_theme'           => $theme['header_theme'],
             'public_footer_theme'           => $theme['footer_theme'],
+            'public_journal_cover_style'    => $theme['journal_cover_style'],
             'public_primary_color'          => $theme['primary_color'],
             'public_accent_color'           => $theme['accent_color'],
             'public_show_header_breadcrumb' => $theme['show_header_breadcrumb'],
@@ -91,6 +92,7 @@ class SiteAdminController extends Controller
         $typographyKeys = implode(',', array_keys(PublicThemeConfig::typographyPresets()));
         $headerThemeKeys = implode(',', array_keys(PublicThemeConfig::headerThemes()));
         $footerThemeKeys = implode(',', array_keys(PublicThemeConfig::footerThemes()));
+        $journalCoverKeys = implode(',', array_keys(PublicThemeConfig::journalCoverStyles()));
 
         $validated = $request->validate([
             'site_title' => 'required|string|max:255',
@@ -111,6 +113,7 @@ class SiteAdminController extends Controller
             'public_typography_preset' => 'nullable|in:' . $typographyKeys,
             'public_header_theme' => 'nullable|in:' . $headerThemeKeys,
             'public_footer_theme' => 'nullable|in:' . $footerThemeKeys,
+            'public_journal_cover_style' => 'nullable|in:' . $journalCoverKeys,
             'public_primary_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'public_accent_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'public_show_header_breadcrumb' => 'boolean',
@@ -145,6 +148,9 @@ class SiteAdminController extends Controller
         if (array_key_exists('public_footer_theme', $validated) && empty($validated['public_footer_theme'])) {
             $validated['public_footer_theme'] = PublicThemeConfig::DEFAULT_FOOTER_THEME;
         }
+        if (array_key_exists('public_journal_cover_style', $validated) && empty($validated['public_journal_cover_style'])) {
+            $validated['public_journal_cover_style'] = PublicThemeConfig::DEFAULT_JOURNAL_COVER_STYLE;
+        }
         if (array_key_exists('public_primary_color', $validated) && empty($validated['public_primary_color'])) {
             $validated['public_primary_color'] = PublicThemeConfig::DEFAULT_PRIMARY_COLOR;
         }
@@ -166,6 +172,7 @@ class SiteAdminController extends Controller
             'public_typography_preset'      => 'string',
             'public_header_theme'           => 'string',
             'public_footer_theme'           => 'string',
+            'public_journal_cover_style'    => 'string',
             'public_primary_color'          => 'string',
             'public_accent_color'           => 'string',
             'public_show_header_breadcrumb' => 'boolean',

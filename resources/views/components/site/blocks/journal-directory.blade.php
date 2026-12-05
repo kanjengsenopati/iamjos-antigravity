@@ -121,19 +121,16 @@
                          data-abbr="{{ strtolower(($journal->abbreviation ?? '') . ' ' . ($journal->issn_online ?? '') . ' ' . ($journal->issn_print ?? '')) }}"
                          data-articles="{{ (int) ($journal->submissions_count ?? 0) }}"
                          data-created="{{ $journal->created_at?->timestamp ?? 0 }}">
-                        {{-- Cover / Monogram --}}
-                        <div class="w-12 h-16 shrink-0 rounded-[2px] border border-[#CCCCCC] overflow-hidden bg-[#F4F4F4] flex items-center justify-center">
-                            @if($journal->thumbnail_path ?? $journal->logo_path)
+                        {{-- Cover / Premium Mock --}}
+                        @if($journal->thumbnail_path ?? $journal->logo_path)
+                            <div class="w-12 h-16 shrink-0 rounded-[2px] border border-[#CCCCCC] overflow-hidden bg-[#F4F4F4] flex items-center justify-center">
                                 <img src="{{ Storage::disk('public')->url($journal->thumbnail_path ?? $journal->logo_path) }}"
                                      alt="{{ $journal->name }}"
                                      class="w-full h-full object-contain bg-white p-0.5">
-                            @else
-                                <div class="w-full h-full flex items-center justify-center text-white text-xs font-bold"
-                                     style="background-color: var(--tf-primary, #10147E);">
-                                    {{ strtoupper(substr($journal->abbreviation ?? $journal->name, 0, 2)) }}
-                                </div>
-                            @endif
-                        </div>
+                            </div>
+                        @else
+                            <x-site.journal-cover-mock :journal="$journal" size="xs" />
+                        @endif
 
                         {{-- Info --}}
                         <div class="flex-1 min-w-0">

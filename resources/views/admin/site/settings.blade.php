@@ -181,6 +181,8 @@
                     @php
                         $initHeaderTheme = old('public_header_theme', $currentTheme['header_theme']);
                         $initFooterTheme = old('public_footer_theme', $currentTheme['footer_theme']);
+                        $initJournalCoverStyle = old('public_journal_cover_style', $currentTheme['journal_cover_style']);
+                        $journalCoverStyles = \App\Support\PublicThemeConfig::journalCoverStyles();
                         $initPrimaryColor = old('public_primary_color', $currentTheme['primary_color']);
                         $initAccentColor = old('public_accent_color', $currentTheme['accent_color']);
                         $initShowBreadcrumb = (bool) old('public_show_header_breadcrumb', $currentTheme['show_header_breadcrumb']);
@@ -193,11 +195,21 @@
                          x-data="{
                              headerTheme: @js($initHeaderTheme),
                              footerTheme: @js($initFooterTheme),
+                             journalCoverStyle: @js($initJournalCoverStyle),
                              primaryColor: @js($initPrimaryColor),
                              accentColor: @js($initAccentColor),
                              showBreadcrumb: @js($initShowBreadcrumb),
                              showLang: @js($initShowLang),
                              showFooterCols: @js($initShowFooterCols),
+                             journalCoverBadgeText() {
+                                 const map = {
+                                     classic_academic_spine: 'Classic Academic Spine',
+                                     modern_stm_editorial: 'Modern STM Editorial',
+                                     geometric_scientific_mesh: 'Geometric Scientific Mesh',
+                                     minimalist_scholarly_frame: 'Minimalist Scholarly Frame',
+                                 };
+                                 return map[this.journalCoverStyle] || 'Classic Academic Spine';
+                             },
                              safeColor(val, fallback) {
                                  return /^#[0-9A-Fa-f]{6}$/.test((val || '').trim()) ? val.trim() : fallback;
                              },
@@ -374,6 +386,114 @@
                                         class="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
                                 </div>
                                 <p class="mt-1 text-xs text-gray-500">{{ $isId ? 'Default: #e8a317 (Warm Academic Gold).' : 'Default: #e8a317 (Warm Academic Gold).' }}</p>
+                            </div>
+                        </div>
+
+                        {{-- Default Premium Journal Cover Mock (4 Options + Live Preview) --}}
+                        <div class="pt-4 border-t border-gray-100 space-y-3" data-preview="journal-cover-style">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div>
+                                    <label for="public_journal_cover_style" class="block text-sm font-semibold text-gray-800">
+                                        {{ $isId ? 'Default Premium Mock Cover Jurnal (4 Pilihan)' : 'Default Premium Journal Cover Mock (4 Options)' }}
+                                    </label>
+                                    <p class="text-xs text-gray-500 mt-0.5">
+                                        {{ $isId ? 'Tampil otomatis sebagai sampul ilmiah premium pada jurnal yang belum mengunggah gambar thumbnail/cover.' : 'Automatically rendered as a scholarly cover on journals without an uploaded thumbnail image.' }}
+                                    </p>
+                                </div>
+                                <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0"
+                                      x-text="journalCoverBadgeText()"></span>
+                            </div>
+
+                            <select id="public_journal_cover_style" name="public_journal_cover_style" x-model="journalCoverStyle"
+                                class="w-full md:w-2/3 px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white">
+                                @foreach($journalCoverStyles as $coverKey => $coverLabel)
+                                    <option value="{{ $coverKey }}" {{ $initJournalCoverStyle === $coverKey ? 'selected' : '' }}>
+                                        {{ $coverLabel }}
+                                    </option>
+                                @endforeach
+                            </select>
+
+                            {{-- Live Preview Grid (3 Sample Journals) --}}
+                            <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                    <template x-for="sample in [
+                                        { abbr: 'IT-AIDSC', title: 'Indonesian Transactions on Artificial Intelligence & Data Science', issn: 'e-ISSN 2987-1120' },
+                                        { abbr: 'IT-CNCC', title: 'Indonesian Transactions on Computer Networks & Cloud Computing', issn: 'e-ISSN 2987-1139' },
+                                        { abbr: 'IT-CSE', title: 'Indonesian Transactions on Computer Science & Engineering', issn: 'e-ISSN 2987-1147' }
+                                    ]" :key="sample.abbr">
+                                        <div class="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+                                            <div class="bg-[#F4F4F4] border-b border-slate-200 p-3 flex items-center justify-center">
+                                                {{-- 1. Classic Academic Spine --}}
+                                                <template x-if="journalCoverStyle === 'classic_academic_spine'">
+                                                    <div class="w-24 aspect-[3/4] rounded-[3px] shadow-xs overflow-hidden flex text-white text-left relative border border-black/15"
+                                                         :style="`background-color: ${safeColor(primaryColor, '#12355b')}`">
+                                                        <div class="w-1.5 shrink-0" :style="`background-color: ${safeColor(accentColor, '#e8a317')}`"></div>
+                                                        <div class="flex-1 p-2 flex flex-col justify-between min-w-0">
+                                                            <div class="text-[7px] font-bold uppercase tracking-wider text-white/80">OPEN ACCESS</div>
+                                                            <div class="my-auto">
+                                                                <div class="text-[11px] font-serif font-bold leading-tight truncate" x-text="sample.abbr"></div>
+                                                                <div class="text-[7.5px] text-white/85 leading-snug mt-0.5 line-clamp-3" x-text="sample.title"></div>
+                                                            </div>
+                                                            <div class="pt-1 border-t border-white/20 text-[6.5px] font-mono text-white/75 truncate" x-text="sample.issn"></div>
+                                                        </div>
+                                                    </div>
+                                                </template>
+
+                                                {{-- 2. Modern STM Editorial --}}
+                                                <template x-if="journalCoverStyle === 'modern_stm_editorial'">
+                                                    <div class="w-24 aspect-[3/4] rounded-[3px] bg-white border border-slate-300 shadow-xs overflow-hidden flex flex-col text-left">
+                                                        <div class="px-2 py-1.5 text-white" :style="`background-color: ${safeColor(primaryColor, '#12355b')}`">
+                                                            <div class="text-[6.5px] font-bold uppercase tracking-wider opacity-85">OPEN ACCESS</div>
+                                                            <div class="text-[10px] font-extrabold leading-none mt-0.5 truncate" x-text="sample.abbr"></div>
+                                                        </div>
+                                                        <div class="h-[2.5px] w-full" :style="`background-color: ${safeColor(accentColor, '#e8a317')}`"></div>
+                                                        <div class="p-2 flex-1 flex flex-col justify-between bg-slate-50/40">
+                                                            <div class="text-[8px] font-serif font-bold text-slate-800 leading-snug line-clamp-3" x-text="sample.title"></div>
+                                                            <div class="pt-1 border-t border-slate-200 text-[6.5px] font-mono text-slate-500 truncate" x-text="sample.issn"></div>
+                                                        </div>
+                                                    </div>
+                                                </template>
+
+                                                {{-- 3. Geometric Scientific Mesh --}}
+                                                <template x-if="journalCoverStyle === 'geometric_scientific_mesh'">
+                                                    <div class="w-24 aspect-[3/4] rounded-[3px] shadow-xs overflow-hidden flex flex-col justify-between p-2 text-white text-left relative border border-black/15"
+                                                         :style="`background: linear-gradient(145deg, #0b2239 0%, ${safeColor(primaryColor, '#12355b')} 65%, #164e63 100%)`">
+                                                        <div class="absolute inset-0 pointer-events-none opacity-25"
+                                                             style="background-image: linear-gradient(to right, rgba(255,255,255,0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.35) 1px, transparent 1px); background-size: 12px 12px;"></div>
+                                                        <div class="relative z-10">
+                                                            <span class="text-[6.5px] font-bold uppercase px-1 py-0.5 rounded-[2px] text-slate-950"
+                                                                  :style="`background-color: ${safeColor(accentColor, '#e8a317')}`">JOURNAL</span>
+                                                        </div>
+                                                        <div class="relative z-10 my-auto">
+                                                            <div class="text-xs font-extrabold leading-none mb-1 truncate" x-text="sample.abbr"></div>
+                                                            <div class="w-6 h-[2px] mb-1" :style="`background-color: ${safeColor(accentColor, '#e8a317')}`"></div>
+                                                            <div class="text-[7.5px] leading-snug text-white/90 line-clamp-3" x-text="sample.title"></div>
+                                                        </div>
+                                                        <div class="relative z-10 text-[6.5px] font-mono text-white/75 truncate" x-text="sample.issn"></div>
+                                                    </div>
+                                                </template>
+
+                                                {{-- 4. Minimalist Scholarly Frame --}}
+                                                <template x-if="journalCoverStyle === 'minimalist_scholarly_frame'">
+                                                    <div class="w-24 aspect-[3/4] rounded-[3px] bg-[#FAF8F4] border border-[#D8D2C5] shadow-xs p-1 flex">
+                                                        <div class="flex-1 border border-[#C6BEB0] p-1.5 flex flex-col justify-between text-center min-w-0">
+                                                            <div class="space-y-1">
+                                                                <div class="text-[6.5px] font-bold uppercase tracking-wider" :style="`color: ${safeColor(primaryColor, '#12355b')}`">PEER-REVIEWED</div>
+                                                                <div class="w-6 h-[1.5px] mx-auto" :style="`background-color: ${safeColor(accentColor, '#e8a317')}`"></div>
+                                                            </div>
+                                                            <div class="my-auto">
+                                                                <div class="text-[10px] font-serif font-bold truncate" :style="`color: ${safeColor(primaryColor, '#12355b')}`" x-text="sample.abbr"></div>
+                                                                <div class="text-[7.5px] font-serif text-slate-700 leading-snug mt-0.5 line-clamp-3" x-text="sample.title"></div>
+                                                            </div>
+                                                            <div class="text-[6.5px] font-mono text-slate-500 border-t border-[#E2DDD3] pt-0.5 truncate" x-text="sample.issn"></div>
+                                                        </div>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                            <div class="px-2.5 py-2 text-[11px] font-semibold text-slate-700 truncate" x-text="sample.title"></div>
+                                        </div>
+                                    </template>
+                                </div>
                             </div>
                         </div>
 

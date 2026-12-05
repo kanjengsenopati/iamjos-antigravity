@@ -64,11 +64,12 @@ class SiteSettingsDynamicThemeTest extends TestCase
     {
         $admin = $this->createSuperAdmin();
 
-        // Both admin pages must render HTTP 200 with valid cross-links & live header/footer previews
+        // Both admin pages must render HTTP 200 with valid cross-links & live header/footer/cover previews
         $this->actingAs($admin)->get(route('admin.site.settings.form'))
             ->assertOk()
             ->assertSee('data-preview="header-theme"', false)
-            ->assertSee('data-preview="footer-theme"', false);
+            ->assertSee('data-preview="footer-theme"', false)
+            ->assertSee('data-preview="journal-cover-style"', false);
         $this->actingAs($admin)->get(route('admin.site.appearance.index'))->assertOk();
 
         $response = $this->actingAs($admin)->post(route('admin.site.settings.update'), [
@@ -397,5 +398,45 @@ class SiteSettingsDynamicThemeTest extends TestCase
             ->assertJsonPath('block.title', 'Hero Search Updated')
             ->assertJsonPath('block.config.hero_style', 'scientific-emerald');
         $this->assertNotEmpty($response->json('block.background_image_url'));
+    }
+
+    public function test_four_default_premium_journal_cover_mock_styles_persist_and_render(): void
+    {
+        $admin = $this->createSuperAdmin();
+
+        Journal::factory()->create([
+            'name' => 'Indonesian Transactions on AI',
+            'abbreviation' => 'IT-AI',
+            'slug' => 'it-ai',
+            'thumbnail_path' => null,
+            'logo_path' => null,
+            'enabled' => true,
+            'visible' => true,
+        ]);
+
+        SiteContentBlock::create([
+            'key' => 'featured_journals',
+            'title' => 'Featured Journals',
+            'is_active' => true,
+            'sort_order' => 1,
+            'config' => ['default_view_mode' => 'grid', 'columns' => 4, 'limit' => 8],
+        ]);
+
+        foreach (array_keys(PublicThemeConfig::journalCoverStyles()) as $coverStyle) {
+            $this->actingAs($admin)->post(route('admin.site.settings.update'), [
+                'site_title' => 'Mock Cover Portal',
+                'min_password_length' => 8,
+                'theme_settings_submitted' => '1',
+                'public_journal_cover_style' => $coverStyle,
+            ])->assertRedirect();
+
+            Settings::flushSystem();
+            $this->assertSame($coverStyle, PublicThemeConfig::resolve()['journal_cover_style']);
+
+            $this->get(route('portal.home'))
+                ->assertOk()
+                ->assertSee('data-journal-cover-style="' . $coverStyle . '"', false)
+                ->assertSee('IT-AI');
+        }
     }
 }

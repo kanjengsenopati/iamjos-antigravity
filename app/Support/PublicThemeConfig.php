@@ -18,6 +18,7 @@ class PublicThemeConfig
     public const DEFAULT_ACCENT_COLOR = '#e8a317';
     public const DEFAULT_HERO_STAT_STYLE = 'overlapping_strip';
     public const DEFAULT_HERO_STAT_ALIGNMENT = 'center';
+    public const DEFAULT_JOURNAL_COVER_STYLE = 'classic_academic_spine';
     public const DEFAULT_HERO_STYLE = 'navy-grid';
     public const DEFAULT_HERO_ALIGNMENT = 'left';
     public const DEFAULT_HERO_BUTTON_STYLE = 'icon_text';
@@ -170,6 +171,21 @@ class PublicThemeConfig
     }
 
     /**
+     * Curated Default Premium Journal Cover Mock styles (4 academic/scientific options).
+     *
+     * @return array<string, string>
+     */
+    public static function journalCoverStyles(): array
+    {
+        return [
+            'classic_academic_spine'    => 'Classic Academic Spine (Deep Primary + Gold Spine)',
+            'modern_stm_editorial'      => 'Modern STM Editorial (Crisp White + Primary Band)',
+            'geometric_scientific_mesh' => 'Geometric Scientific Mesh (Dark Gradient + Grid)',
+            'minimalist_scholarly_frame'=> 'Minimalist Scholarly Frame (Warm Ivory + Double Border)',
+        ];
+    }
+
+    /**
      * Resolve active public theme configuration with safe defaults.
      *
      * @return array<string, mixed>
@@ -179,11 +195,13 @@ class PublicThemeConfig
         $presets = self::typographyPresets();
         $headerThemes = self::headerThemes();
         $footerThemes = self::footerThemes();
+        $journalCoverStyles = self::journalCoverStyles();
 
         try {
             $typoKey = (string) Settings::system('public_typography_preset', self::DEFAULT_TYPOGRAPHY);
             $headerTheme = (string) Settings::system('public_header_theme', self::DEFAULT_HEADER_THEME);
             $footerTheme = (string) Settings::system('public_footer_theme', self::DEFAULT_FOOTER_THEME);
+            $journalCoverStyle = (string) Settings::system('public_journal_cover_style', self::DEFAULT_JOURNAL_COVER_STYLE);
             $primaryColor = (string) Settings::system('public_primary_color', self::DEFAULT_PRIMARY_COLOR);
             $accentColor = (string) Settings::system('public_accent_color', self::DEFAULT_ACCENT_COLOR);
             $showBreadcrumb = (bool) Settings::system('public_show_header_breadcrumb', true);
@@ -193,6 +211,7 @@ class PublicThemeConfig
             $typoKey = self::DEFAULT_TYPOGRAPHY;
             $headerTheme = self::DEFAULT_HEADER_THEME;
             $footerTheme = self::DEFAULT_FOOTER_THEME;
+            $journalCoverStyle = self::DEFAULT_JOURNAL_COVER_STYLE;
             $primaryColor = self::DEFAULT_PRIMARY_COLOR;
             $accentColor = self::DEFAULT_ACCENT_COLOR;
             $showBreadcrumb = true;
@@ -209,6 +228,9 @@ class PublicThemeConfig
         if (!isset($footerThemes[$footerTheme])) {
             $footerTheme = self::DEFAULT_FOOTER_THEME;
         }
+        if (!isset($journalCoverStyles[$journalCoverStyle])) {
+            $journalCoverStyle = self::DEFAULT_JOURNAL_COVER_STYLE;
+        }
 
         $primaryColor = self::sanitizeHex($primaryColor, self::DEFAULT_PRIMARY_COLOR);
         $accentColor = self::sanitizeHex($accentColor, self::DEFAULT_ACCENT_COLOR);
@@ -223,6 +245,7 @@ class PublicThemeConfig
             'font_serif_name'         => $preset['serif_name'],
             'header_theme'            => $headerTheme,
             'footer_theme'            => $footerTheme,
+            'journal_cover_style'     => $journalCoverStyle,
             'primary_color'           => $primaryColor,
             'accent_color'            => $accentColor,
             'show_header_breadcrumb'  => $showBreadcrumb,

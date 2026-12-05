@@ -82,10 +82,7 @@
                                      class="w-24 aspect-[3/4] object-contain bg-white p-1 border border-[#CCCCCC] rounded-[2px]"
                                      loading="lazy">
                             @else
-                                <div class="w-24 aspect-[3/4] rounded-[2px] border border-[#CCCCCC] flex items-center justify-center text-white text-lg font-bold"
-                                     style="background-color: var(--tf-primary, #12355b);">
-                                    {{ strtoupper(substr($journal->abbreviation ?? $journal->name, 0, 2)) }}
-                                </div>
+                                <x-site.journal-cover-mock :journal="$journal" size="md" />
                             @endif
                         </div>
 

@@ -8,13 +8,7 @@
                  alt="{{ $journal->name }}" 
                  class="w-28 h-38 object-cover rounded-[2px] border border-[#DCDCDC]">
         @else
-            <div class="w-28 h-38 rounded-[2px] border border-[#CCCCCC] flex flex-col items-center justify-center p-3 text-center text-white"
-                 style="background-color: var(--tf-primary);">
-                <span class="text-xl font-bold">{{ strtoupper(substr($journal->abbreviation ?? $journal->name, 0, 2)) }}</span>
-                <span class="text-[11px] mt-1 opacity-85 line-clamp-2 leading-tight">
-                    {{ $journal->abbreviation ?? 'Journal' }}
-                </span>
-            </div>
+            <x-site.journal-cover-mock :journal="$journal" size="horizontal" />
         @endif
     </div>
 
