@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 @import "./custom.css";
+@import "./tandf-public.css";
 
 @source "../views/**/*.blade.php";
 @source "../js/**/*.js";

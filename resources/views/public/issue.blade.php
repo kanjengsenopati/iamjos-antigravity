@@ -1,36 +1,35 @@
 @php $title = $issue->display_title; @endphp
 
 <x-layouts.public :journal="$journal" :settings="$settings" :title="$title">
-    <div class="grid lg:grid-cols-4 gap-8">
-        <!-- Issue Cover -->
-        <div class="lg:col-span-1 sticky top-28 self-start">
+    <div class="grid lg:grid-cols-4 gap-7">
+        <!-- Issue Cover & Full Issue Galleys -->
+        <div class="lg:col-span-1 lg:sticky lg:top-20 self-start">
             @if ($issue->cover_path)
                 <img src="{{ Storage::disk('public')->url($issue->cover_path) }}" alt="Issue Cover"
-                    class="w-full h-auto rounded-[24px] shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100">
+                    class="w-full h-auto rounded-[2px] border border-[#DCDCDC]">
             @else
-                <div
-                    class="aspect-[3/4] bg-gradient-to-br from-primary-400 to-primary-600 rounded-[24px] flex items-center justify-center shadow-[0_8px_30px_rgb(0,0,0,0.04)] w-full">
-                    <div class="text-center text-white p-6">
-                        <p class="text-lg font-bold">Vol. {{ $issue->volume }}</p>
-                        <p class="text-4xl font-bold">No. {{ $issue->number }}</p>
-                        <p class="text-lg mt-2">{{ $issue->year }}</p>
+                <div class="aspect-[3/4] rounded-[2px] border border-[#CCCCCC] flex items-center justify-center w-full text-white"
+                     style="background-color: var(--tf-primary);">
+                    <div class="text-center p-5">
+                        <p class="text-sm font-bold uppercase opacity-85">Vol. {{ $issue->volume }}</p>
+                        <p class="text-3xl font-bold mt-1">No. {{ $issue->number }}</p>
+                        <p class="text-sm mt-2 opacity-90">{{ $issue->year }}</p>
                     </div>
                 </div>
             @endif
 
             <!-- Issue Galleys (Full Issue) -->
             @if ($issue->issueGalleys && $issue->issueGalleys->isNotEmpty())
-                <div class="mt-8">
-                    <x-text.h2 class="mb-4 pb-2 border-b border-gray-200 uppercase tracking-wider text-slate-400 text-xs font-bold">
+                <div class="mt-5">
+                    <h3 class="text-xs font-bold uppercase tracking-tight text-[#222222] pb-2 border-b border-[#DCDCDC] mb-3">
                         {{ app()->getLocale() === 'id' ? 'Terbitan Lengkap' : 'Full Issue' }}
-                    </x-text.h2>
-                    <div class="flex flex-col gap-3">
+                    </h3>
+                    <div class="flex flex-col gap-2">
                         @foreach ($issue->issueGalleys->sortBy('sort_order') as $galley)
                             <a href="{{ Storage::disk('public')->url($galley->file_path) }}" target="_blank"
-                                class="group relative inline-flex items-center justify-center gap-3 px-5 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-2xl text-[13px] font-bold uppercase tracking-wider shadow-[0_8px_20px_rgb(79,70,229,0.25)] hover:shadow-[0_12px_25px_rgb(79,70,229,0.4)] transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] w-full overflow-hidden">
-                                <div class="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="relative z-10"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
-                                <span class="relative z-10">{{ strtoupper($galley->label) }}</span>
+                                class="tf-btn-primary w-full justify-center text-xs uppercase">
+                                <i class="fa-regular fa-file-pdf"></i>
+                                <span>{{ strtoupper($galley->label) }}</span>
                             </a>
                         @endforeach
                     </div>
@@ -39,33 +38,32 @@
         </div>
 
         <!-- Issue Info & Table of Contents -->
-        <div class="lg:col-span-3 space-y-8">
+        <div class="lg:col-span-3 space-y-6 min-w-0">
             <div>
-                <nav class="text-sm text-gray-500 mb-4">
+                <nav class="text-xs text-[#555555] mb-3 flex items-center gap-1.5">
                     <a href="{{ route('journal.public.home', ['journal' => $journal->slug]) }}"
-                        class="hover:text-primary-600">{{ __('Home') }}</a>
-                    <span class="mx-2">/</span>
+                        class="tf-link">{{ __('Home') }}</a>
+                    <span>/</span>
                     <a href="{{ route('journal.public.archives', ['journal' => $journal->slug]) }}"
-                        class="hover:text-primary-600">{{ __('Archives') }}</a>
-                    <span class="mx-2">/</span>
+                        class="tf-link">{{ __('Archives') }}</a>
+                    <span>/</span>
+                    <span class="text-[#222222] font-medium truncate">{{ $issue->display_title }}</span>
                 </nav>
 
                 {{-- PREVIEW MODE BANNER (OJS STYLE) --}}
                 @if (request()->has('preview') || request()->boolean('preview') || !empty($isPreview) || !$issue->is_published)
-                    <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 shadow-xs flex items-center gap-3.5 mb-6">
-                        <div class="flex-shrink-0 w-9 h-9 rounded-lg bg-amber-500 text-white flex items-center justify-center font-bold text-sm shadow-xs">
-                            <i class="fa-solid fa-eye text-base"></i>
-                        </div>
+                    <div class="p-3.5 rounded-[3px] bg-[#FDF8EC] border border-[#E8D39E] border-l-[3px] border-l-[#D94E1F] text-[#222222] flex items-start gap-3 mb-5">
+                        <i class="fa-solid fa-eye text-[#D94E1F] mt-0.5 shrink-0"></i>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center gap-2">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-200/80 text-amber-950">
+                                <span class="tf-badge-oa">
                                     {{ app()->getLocale() === 'id' ? 'MODE PRATINJAU' : 'PREVIEW MODE' }}
                                 </span>
-                                <span class="text-xs font-semibold text-amber-800">
+                                <span class="text-xs font-bold text-[#222222]">
                                     {{ app()->getLocale() === 'id' ? 'Terbitan Belum Diterbitkan' : 'Unpublished Issue' }}
                                 </span>
                             </div>
-                            <p class="text-xs text-amber-800/90 mt-0.5 leading-normal">
+                            <p class="text-xs text-[#555555] mt-1 leading-normal">
                                 {{ app()->getLocale() === 'id'
                                     ? 'Ini adalah tampilan pratinjau (preview) terbitan yang belum diterbitkan secara resmi. Akses ini hanya tersedia untuk kebutuhan peninjauan editorial.'
                                     : 'This is a preview display of an issue that has not been officially published. Access is restricted for editorial review purposes.' }}
@@ -74,36 +72,33 @@
                     </div>
                 @endif
 
-                <x-text.h1 class="mb-4">
+                <h1 class="tf-h1 mb-2.5">
                     {{ $issue->display_title }}
-                </x-text.h1>
+                </h1>
 
                 @if ($issue->description)
-                    <x-text.body class="mb-6 [&_p]:text-justify">
+                    <div class="prose prose-sm max-w-none text-[#333333] mb-4">
                         {!! clean($issue->description) !!}
-                    </x-text.body>
+                    </div>
                 @endif
 
-                <div class="flex flex-wrap items-center gap-4">
-                    <x-text.caption>
-                        {{ __('Published') }}: {{ $issue->published_at?->format('Y-m-d') }}
-                    </x-text.caption>
-                    <x-text.caption>•</x-text.caption>
-                    <x-text.caption>
-                        {{ $articles->count() }} {{ __('Articles') }}
-                    </x-text.caption>
+                <div class="flex flex-wrap items-center gap-3 text-xs text-[#555555] pb-4 border-b border-[#DCDCDC]">
+                    <span><strong class="text-[#222222]">{{ __('Published') }}:</strong> {{ $issue->published_at?->format('Y-m-d') }}</span>
+                    <span class="text-[#CCCCCC]">|</span>
+                    <span><strong class="text-[#222222]">{{ $articles->count() }}</strong> {{ __('Articles') }}</span>
                 </div>
             </div>
 
             <!-- Table of Contents -->
-            <div class="space-y-8">
+            <div class="space-y-7">
                 @if (isset($articlesBySection) && $articlesBySection->isNotEmpty())
                     @foreach ($articlesBySection as $sectionName => $sectionArticles)
                         <div>
-                            <x-text.h2 class="mb-4 pb-2 border-b border-gray-200 uppercase tracking-wider text-slate-400 text-xs">
-                                {{ $sectionName }}
-                            </x-text.h2>
-                            <div class="space-y-6">
+                            <div class="tf-section-header">
+                                <h2 class="tf-h2">{{ $sectionName }}</h2>
+                                <span class="text-xs text-[#555555]">{{ $sectionArticles->count() }}</span>
+                            </div>
+                            <div>
                                 @foreach ($sectionArticles as $article)
                                     <x-public.article-row :article="$article" :journal="$journal" />
                                 @endforeach
@@ -111,14 +106,10 @@
                         </div>
                     @endforeach
                 @else
-                    <div class="text-center py-12 bg-white rounded-[24px] shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-8">
-                        <svg class="w-16 h-16 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor"
-                            viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        <x-text.h2 class="mb-2 text-center">{{ __('No articles in this issue') }}</x-text.h2>
-                        <x-text.body class="text-gray-500">{{ __('Articles will be added soon.') }}</x-text.body>
+                    <div class="text-center py-10 bg-[#F4F4F4] border border-[#DCDCDC] rounded-[3px] p-6">
+                        <i class="fa-regular fa-file-lines text-3xl text-[#999999] mb-2"></i>
+                        <h2 class="text-base font-bold text-[#222222] mb-1">{{ __('No articles in this issue') }}</h2>
+                        <p class="text-sm text-[#555555]">{{ __('Articles will be added soon.') }}</p>
                     </div>
                 @endif
             </div>

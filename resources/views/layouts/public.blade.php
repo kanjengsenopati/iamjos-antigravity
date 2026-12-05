@@ -2,8 +2,9 @@
 @props(['journal', 'settings' => [], 'title' => null, 'description' => null, 'article' => false])
 
 @php
-$primaryColor = $settings['primary_color'] ?? '#0369a1';
-$secondaryColor = $settings['secondary_color'] ?? '#7c3aed';
+$primaryColor = $settings['primary_color'] ?? '#10147E';
+$secondaryColor = $settings['secondary_color'] ?? '#005596';
+$linkColor = (strtoupper($primaryColor) === '#10147E') ? '#005596' : $primaryColor;
 
 // OJS 3.3 Header Logic:
 // If homepage_image exists AND show_homepage_image_in_header is TRUE -> show as header background
@@ -83,9 +84,9 @@ $siteIntro = \App\Facades\Settings::site('site_intro', 'Indonesian Academic Jour
         {!! $journal->custom_meta_tags !!}
     @endif
 
-    {{-- Fonts --}}
+    {{-- Fonts (Taylor & Francis Editorial Crisp: Open Sans + Merriweather) --}}
     <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=inter:300,400,500,600,700,800&family=merriweather:400,700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.bunny.net/css?family=open-sans:400,500,600,700&family=merriweather:400,700&display=swap" rel="stylesheet" />
 
     {{-- Font Awesome --}}
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
@@ -108,40 +109,43 @@ $siteIntro = \App\Facades\Settings::site('site_intro', 'Indonesian Academic Jour
             --primary-100: {{ $primaryColor }}20;
         }
 
+        .tf-public {
+            --tf-primary: {{ $primaryColor }};
+            --tf-link: {{ $linkColor }};
+            --tf-tint: {{ $primaryColor }}12;
+        }
+
         [x-cloak] { display: none !important; }
 
         /* Custom scrollbar */
         ::-webkit-scrollbar { width: 8px; height: 8px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        ::-webkit-scrollbar-track { background: #f4f4f4; }
+        ::-webkit-scrollbar-thumb { background: #cccccc; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #999999; }
 
-        /* Gradient text utility */
+        /* Crisp solid academic accent text */
         .text-gradient {
-            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
+            color: var(--tf-primary);
         }
 
-        /* Button styles */
+        /* Crisp flat editorial button styles */
         .btn-primary {
-            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-            transition: all 0.3s ease;
+            background-color: var(--tf-primary);
+            color: #ffffff;
+            border: 1px solid var(--tf-primary);
+            border-radius: 3px;
+            transition: filter 0.15s ease;
         }
         .btn-primary:hover {
-            filter: brightness(1.1);
-            transform: translateY(-1px);
-            box-shadow: 0 10px 40px -10px var(--primary-color);
+            filter: brightness(0.88);
         }
 
-        /* Card hover effect */
+        /* Flat hairline card hover */
         .card-hover {
-            transition: all 0.3s ease;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
         }
         .card-hover:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.1);
+            border-color: var(--tf-link);
         }
 
         /* Line clamp utilities */
@@ -160,95 +164,153 @@ $siteIntro = \App\Facades\Settings::site('site_intro', 'Indonesian Academic Jour
 
         /* Custom prose styling */
         .prose-journal {
-            --tw-prose-body: #475569;
-            --tw-prose-headings: #0f172a;
-            --tw-prose-links: var(--primary-color);
+            --tw-prose-body: #333333;
+            --tw-prose-headings: #222222;
+            --tw-prose-links: var(--tf-link);
         }
     </style>
 
     @stack('styles')
 </head>
 
-<body class="antialiased font-sans bg-slate-50 text-slate-900" x-data="{ mobileMenuOpen: false }">
+<body class="tf-public antialiased bg-white text-[#333333]" x-data="{ mobileMenuOpen: false }">
+
+    {{-- Top Utility Bar (T&F Academic Portal Strip) --}}
+    <div class="bg-[#222222] text-[#E5E5E5] text-xs border-b border-[#333333]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+                <a href="{{ route('portal.home') }}" class="font-bold tracking-tight text-white hover:underline shrink-0">
+                    {{ $siteTitle }}
+                </a>
+                <span class="text-[#666666] hidden sm:inline">|</span>
+                <span class="text-[#CCCCCC] truncate hidden sm:inline">{{ $siteIntro }}</span>
+            </div>
+            <div class="flex items-center gap-4 shrink-0">
+                <a href="{{ route('portal.home') }}" class="text-[#E5E5E5] hover:text-white hover:underline hidden sm:inline">
+                    {{ __('All Journals') }}
+                </a>
+                @guest
+                    <a href="{{ route('login') }}" class="text-[#E5E5E5] hover:text-white hover:underline">{{ __('Log in') }}</a>
+                    <a href="{{ route('register') }}" class="text-[#E5E5E5] hover:text-white hover:underline">{{ __('Register') }}</a>
+                @else
+                    <a href="{{ route('journal.submissions.index', $journal->slug) }}" class="text-[#E5E5E5] hover:text-white hover:underline">
+                        {{ __('Dashboard') }}
+                    </a>
+                @endguest
+            </div>
+        </div>
+    </div>
 
     @if($showImageInHeader)
         {{-- CASE 1: Homepage Image as Header Background --}}
-        <header class="relative min-h-[200px] md:min-h-[280px] flex items-center"
+        <header class="relative min-h-[200px] md:min-h-[240px] flex items-center border-b border-[#DCDCDC]"
                 style="background-image: url('{{ Storage::disk('public')->url($journal->homepage_image_path) }}'); background-size: cover; background-position: center;">
             {{-- Dark Overlay for readability --}}
-            <div class="absolute inset-0 bg-gradient-to-r from-slate-900/80 via-slate-900/60 to-slate-900/40"></div>
+            <div class="absolute inset-0 bg-[#141926]/80"></div>
             
             {{-- Header Content --}}
-            <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
-                <div class="flex items-center space-x-6">
-                    {{-- Logo --}}
-                    @if($journal->logo_path)
-                        <img src="{{ Storage::disk('public')->url($journal->logo_path) }}" 
-                             alt="{{ $journal->name }}" 
-                             class="h-20 md:h-24 w-auto drop-shadow-lg">
-                    @else
-                        <div class="w-20 h-20 md:w-24 md:h-24 rounded-xl flex items-center justify-center text-white text-3xl font-bold shadow-lg"
-                             style="background: linear-gradient(135deg, {{ $primaryColor }}, {{ $secondaryColor }});">
-                            {{ strtoupper(substr($journal->abbreviation ?? $journal->name ?? 'J', 0, 2)) }}
-                        </div>
-                    @endif
-                    
-                    {{-- Journal Title & Description --}}
-                    <div class="text-white">
-                        <h1 class="text-2xl md:text-4xl font-serif font-bold drop-shadow-lg">
-                            {{ $journal->name ?? 'Academic Journal' }}
-                        </h1>
-                        @if($journal->description)
-                            <p class="text-sm md:text-base text-white/80 mt-2 max-w-2xl drop-shadow">
-                                {{ Str::limit($journal->description, 150) }}
-                            </p>
-                        @endif
-                        {{-- ISSN Badges --}}
-                        @if($journal->issn_online || $journal->issn_print)
-                            <div class="flex flex-wrap gap-3 mt-4">
-                                @if($journal->issn_online)
-                                    <span class="text-xs bg-white/20 backdrop-blur-sm px-3 py-1 rounded-full text-white">
-                                        e-ISSN: {{ $journal->issn_online }}
-                                    </span>
-                                @endif
-                                @if($journal->issn_print)
-                                    <span class="text-xs bg-white/20 backdrop-blur-sm px-3 py-1 rounded-full text-white">
-                                        p-ISSN: {{ $journal->issn_print }}
-                                    </span>
-                                @endif
+            <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 w-full">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div class="flex items-start sm:items-center gap-5 min-w-0">
+                        {{-- Logo --}}
+                        @if($journal->logo_path)
+                            <img src="{{ Storage::disk('public')->url($journal->logo_path) }}" 
+                                 alt="{{ $journal->name }}" 
+                                 class="h-16 md:h-20 w-auto shrink-0 rounded-[2px] bg-white/95 p-1">
+                        @else
+                            <div class="w-16 h-20 md:w-20 md:h-24 shrink-0 rounded-[2px] border border-white/25 flex items-center justify-center text-white text-2xl font-bold"
+                                 style="background-color: {{ $primaryColor }};">
+                                {{ strtoupper(substr($journal->abbreviation ?? $journal->name ?? 'J', 0, 2)) }}
                             </div>
                         @endif
+                        
+                        {{-- Journal Title & Description --}}
+                        <div class="text-white min-w-0">
+                            <h1 class="text-2xl md:text-[30px] font-bold leading-tight tracking-[-0.02em]">
+                                {{ $journal->name ?? 'Academic Journal' }}
+                            </h1>
+                            @if($journal->description)
+                                <p class="text-sm text-white/85 mt-1.5 max-w-2xl leading-relaxed">
+                                    {{ Str::limit(strip_tags($journal->description), 160) }}
+                                </p>
+                            @endif
+                            {{-- ISSN Metadata --}}
+                            @if($journal->issn_online || $journal->issn_print)
+                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-xs text-white/90">
+                                    @if($journal->issn_online)
+                                        <span><strong>e-ISSN:</strong> {{ $journal->issn_online }}</span>
+                                    @endif
+                                    @if($journal->issn_print)
+                                        <span><strong>p-ISSN:</strong> {{ $journal->issn_print }}</span>
+                                    @endif
+                                    <span class="tf-badge-oa">Open Access</span>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+
+                    {{-- Primary Editorial CTA Cluster --}}
+                    <div class="flex flex-wrap md:flex-col gap-2 shrink-0">
+                        <a href="{{ route('journal.submissions.create', $journal->slug) }}" class="tf-btn-primary text-center">
+                            {{ __('Submit an article') }}
+                        </a>
+                        <a href="{{ route('journal.public.author-guidelines', $journal->slug) }}" class="tf-btn-outline text-center">
+                            {{ __('Instructions for authors') }}
+                        </a>
                     </div>
                 </div>
             </div>
         </header>
     @else
-        {{-- CASE 2: Standard Branding Header (No Background Image) --}}
-        <header class="bg-white border-b border-slate-200">
+        {{-- CASE 2: Standard Branding Header (T&F Crisp #F4F4F4 Band) --}}
+        <header class="bg-[#F4F4F4] border-b border-[#DCDCDC]">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-                <div class="flex items-center space-x-4">
-                    {{-- Logo --}}
-                    @if($journal->logo_path)
-                        <img src="{{ Storage::disk('public')->url($journal->logo_path) }}" 
-                             alt="{{ $journal->name }}" 
-                             class="h-16 w-auto">
-                    @else
-                        <div class="w-16 h-16 rounded-xl flex items-center justify-center text-white text-2xl font-bold"
-                             style="background: linear-gradient(135deg, {{ $primaryColor }}, {{ $secondaryColor }});">
-                            {{ strtoupper(substr($journal->abbreviation ?? $journal->name ?? 'J', 0, 2)) }}
-                        </div>
-                    @endif
-                    
-                    {{-- Journal Title & Description --}}
-                    <div>
-                        <h1 class="text-2xl md:text-3xl font-serif font-bold text-slate-900">
-                            {{ $journal->name ?? 'Academic Journal' }}
-                        </h1>
-                        @if($journal->description)
-                            <p class="text-sm text-slate-600 mt-1 max-w-2xl">
-                                {{ Str::limit($journal->description, 150) }}
-                            </p>
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-5">
+                    <div class="flex items-start sm:items-center gap-4 min-w-0">
+                        {{-- Logo --}}
+                        @if($journal->logo_path)
+                            <img src="{{ Storage::disk('public')->url($journal->logo_path) }}" 
+                                 alt="{{ $journal->name }}" 
+                                 class="h-16 md:h-20 w-auto shrink-0 rounded-[2px] border border-[#DCDCDC] bg-white p-1">
+                        @else
+                            <div class="w-16 h-20 shrink-0 rounded-[2px] border border-[#CCCCCC] flex items-center justify-center text-white text-xl font-bold"
+                                 style="background-color: {{ $primaryColor }};">
+                                {{ strtoupper(substr($journal->abbreviation ?? $journal->name ?? 'J', 0, 2)) }}
+                            </div>
                         @endif
+                        
+                        {{-- Journal Title & Description --}}
+                        <div class="min-w-0">
+                            <h1 class="text-2xl md:text-[28px] font-bold text-[#222222] leading-tight tracking-[-0.02em]">
+                                {{ $journal->name ?? 'Academic Journal' }}
+                            </h1>
+                            @if($journal->description)
+                                <p class="text-sm text-[#555555] mt-1 max-w-2xl leading-relaxed">
+                                    {{ Str::limit(strip_tags($journal->description), 160) }}
+                                </p>
+                            @endif
+                            @if($journal->issn_online || $journal->issn_print)
+                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2.5 text-xs text-[#555555]">
+                                    @if($journal->issn_online)
+                                        <span><strong class="text-[#333333]">e-ISSN:</strong> {{ $journal->issn_online }}</span>
+                                    @endif
+                                    @if($journal->issn_print)
+                                        <span><strong class="text-[#333333]">p-ISSN:</strong> {{ $journal->issn_print }}</span>
+                                    @endif
+                                    <span class="tf-badge-oa">Open Access</span>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+
+                    {{-- Primary Editorial CTA Cluster --}}
+                    <div class="flex flex-wrap md:flex-col gap-2 shrink-0">
+                        <a href="{{ route('journal.submissions.create', $journal->slug) }}" class="tf-btn-primary text-center">
+                            {{ __('Submit an article') }}
+                        </a>
+                        <a href="{{ route('journal.public.author-guidelines', $journal->slug) }}" class="tf-btn-outline text-center">
+                            {{ __('Instructions for authors') }}
+                        </a>
                     </div>
                 </div>
             </div>
@@ -265,15 +327,15 @@ $siteIntro = \App\Facades\Settings::site('site_intro', 'Indonesian Academic Jour
             <div class="flex flex-col lg:flex-row gap-8 items-start">
 
                 {{-- LEFT COLUMN: Main Content --}}
-                <main class="w-full {{ $sidebarBlocks->isNotEmpty() ? 'lg:w-3/4' : '' }} min-w-0 transition-all duration-300">
+                <main class="w-full lg:w-3/4 min-w-0">
                     {{-- Flash Messages --}}
                     @if(session('success'))
-                        <div class="mb-4 p-4 bg-green-100 text-green-700 rounded-lg">
+                        <div class="mb-5 p-3.5 bg-[#EDF7F0] border border-[#B7DFC5] text-[#1D6B3B] rounded-[3px] text-sm">
                             {{ __(session('success')) }}
                         </div>
                     @endif
                     @if(session('error'))
-                        <div class="mb-4 p-4 bg-red-100 text-red-700 rounded-lg">
+                        <div class="mb-5 p-3.5 bg-[#FDF2F2] border border-[#F5C2C2] text-[#9B1C1C] rounded-[3px] text-sm">
                             {{ __(session('error')) }}
                         </div>
                     @endif
@@ -282,20 +344,17 @@ $siteIntro = \App\Facades\Settings::site('site_intro', 'Indonesian Academic Jour
                     {{ $slot }}
                 </main>
 
-                {{-- RIGHT COLUMN: Sidebar (Only render if blocks exist) --}}
-              
-                @if($sidebarBlocks->isNotEmpty())
-                    <aside class="w-full lg:w-1/4 flex-shrink-0 space-y-6">
-                        <x-public.sidebar :journal="$journal" />
-                    </aside>
-                @endif
+                {{-- RIGHT COLUMN: Sidebar (Always rendered with T&F Journal Menu + Dynamic Blocks) --}}
+                <aside class="w-full lg:w-1/4 flex-shrink-0 space-y-5">
+                    <x-public.sidebar :journal="$journal" />
+                </aside>
 
             </div>
         </div>
     </div>
 
-    {{-- Footer --}}
-    <footer class="bg-slate-900 text-slate-300 mt-16">
+    {{-- Footer (Taylor & Francis Editorial Charcoal) --}}
+    <footer class="bg-[#1E1E1E] text-[#CCCCCC] mt-16 border-t border-[#333333]">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
             <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
                 {{-- Journal Info --}}
@@ -304,32 +363,30 @@ $siteIntro = \App\Facades\Settings::site('site_intro', 'Indonesian Academic Jour
                         @if($journal->logo_path)
                             <img src="{{ Storage::disk('public')->url($journal->logo_path) }}" 
                                  alt="{{ $journal->name }}" 
-                                 class="h-12 w-auto brightness-0 invert opacity-80">
+                                 class="h-11 w-auto brightness-0 invert opacity-85">
                         @else
-                            <div class="w-12 h-12 rounded-lg flex items-center justify-center text-white font-bold"
-                                 style="background: linear-gradient(135deg, {{ $primaryColor }}, {{ $secondaryColor }});">
+                            <div class="w-11 h-11 rounded-[2px] flex items-center justify-center text-white font-bold text-sm"
+                                 style="background-color: {{ $primaryColor }};">
                                 {{ strtoupper(substr($journal->abbreviation ?? 'J', 0, 2)) }}
                             </div>
                         @endif
                         <div>
-                            <h3 class="text-lg font-bold text-white">{{ $journal->abbreviation ?? $journal->name }}</h3>
-                            <p class="text-xs text-slate-400">{{ $journal->name }}</p>
+                            <h3 class="text-base font-bold text-white">{{ $journal->abbreviation ?? $journal->name }}</h3>
+                            <p class="text-xs text-[#AAAAAA]">{{ $journal->name }}</p>
                         </div>
                     </div>
-                    <p class="text-sm text-slate-400 mb-4 max-w-md">
+                    <p class="text-sm text-[#AAAAAA] mb-4 max-w-md leading-relaxed">
                         {{ $settings['footer_description'] ?? ($journal->description ?? 'A peer-reviewed scholarly journal.') }}
                     </p>
                     @if($journal->issn_online || $journal->issn_print)
-                        <div class="flex flex-wrap gap-4 text-sm">
+                        <div class="flex flex-wrap gap-3 text-xs">
                             @if($journal->issn_online)
-                                <span class="bg-slate-800 px-3 py-1 rounded-full text-slate-300">
-                                    <i class="fa-solid fa-globe mr-1 text-slate-500"></i>
+                                <span class="bg-[#2B2B2B] border border-[#3D3D3D] px-2.5 py-1 rounded-[2px] text-[#E5E5E5]">
                                     e-ISSN: {{ $journal->issn_online }}
                                 </span>
                             @endif
                             @if($journal->issn_print)
-                                <span class="bg-slate-800 px-3 py-1 rounded-full text-slate-300">
-                                    <i class="fa-solid fa-print mr-1 text-slate-500"></i>
+                                <span class="bg-[#2B2B2B] border border-[#3D3D3D] px-2.5 py-1 rounded-[2px] text-[#E5E5E5]">
                                     p-ISSN: {{ $journal->issn_print }}
                                 </span>
                             @endif
@@ -339,43 +396,43 @@ $siteIntro = \App\Facades\Settings::site('site_intro', 'Indonesian Academic Jour
 
                 {{-- Quick Links --}}
                 <div>
-                    <h4 class="text-sm font-semibold text-white tracking-tight mb-4">Journal</h4>
+                    <h4 class="text-xs font-bold uppercase tracking-tight text-white mb-4">Journal</h4>
                     <ul class="space-y-2 text-sm">
-                        <li><a href="{{ route('journal.public.current', $journal->slug) }}" class="text-slate-400 hover:text-white transition-colors">Current Issue</a></li>
-                        <li><a href="{{ route('journal.public.archives', $journal->slug) }}" class="text-slate-400 hover:text-white transition-colors">Archives</a></li>
-                        <li><a href="{{ route('journal.public.about', $journal->slug) }}" class="text-slate-400 hover:text-white transition-colors">About</a></li>
-                        <li><a href="{{ route('journal.public.editorial-team', $journal->slug) }}" class="text-slate-400 hover:text-white transition-colors">Editorial Board</a></li>
+                        <li><a href="{{ route('journal.public.current', $journal->slug) }}" class="text-[#CCCCCC] hover:text-white hover:underline">Current Issue</a></li>
+                        <li><a href="{{ route('journal.public.archives', $journal->slug) }}" class="text-[#CCCCCC] hover:text-white hover:underline">Archives</a></li>
+                        <li><a href="{{ route('journal.public.about', $journal->slug) }}" class="text-[#CCCCCC] hover:text-white hover:underline">About</a></li>
+                        <li><a href="{{ route('journal.public.editorial-team', $journal->slug) }}" class="text-[#CCCCCC] hover:text-white hover:underline">Editorial Board</a></li>
                     </ul>
                 </div>
 
                 {{-- For Authors --}}
                 <div>
-                    <h4 class="text-sm font-semibold text-white tracking-tight mb-4">For Authors</h4>
+                    <h4 class="text-xs font-bold uppercase tracking-tight text-white mb-4">For Authors</h4>
                     <ul class="space-y-2 text-sm">
-                        <li><a href="{{ route('journal.public.author-guidelines', $journal->slug) }}" class="text-slate-400 hover:text-white transition-colors">Author Guidelines</a></li>
-                        <li><a href="{{ route('journal.submissions.create', $journal->slug) }}" class="text-slate-400 hover:text-white transition-colors">Submit Manuscript</a></li>
-                        <li><a href="{{ route('login') }}" class="text-slate-400 hover:text-white transition-colors">Login / Register</a></li>
+                        <li><a href="{{ route('journal.public.author-guidelines', $journal->slug) }}" class="text-[#CCCCCC] hover:text-white hover:underline">Author Guidelines</a></li>
+                        <li><a href="{{ route('journal.submissions.create', $journal->slug) }}" class="text-[#CCCCCC] hover:text-white hover:underline">Submit Manuscript</a></li>
+                        <li><a href="{{ route('login') }}" class="text-[#CCCCCC] hover:text-white hover:underline">Login / Register</a></li>
                     </ul>
 
                     {{-- Social Links --}}
                     @if(!empty($settings['social_facebook']) || !empty($settings['social_twitter']) || !empty($settings['social_linkedin']))
-                        <div class="flex space-x-3 mt-6">
+                        <div class="flex space-x-2.5 mt-5">
                             @if(!empty($settings['social_facebook']))
                                 <a href="{{ $settings['social_facebook'] }}" target="_blank" 
-                                   class="w-9 h-9 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:bg-blue-600 hover:text-white transition-all">
-                                    <i class="fa-brands fa-facebook-f"></i>
+                                   class="w-8 h-8 rounded-[3px] bg-[#2B2B2B] border border-[#3D3D3D] flex items-center justify-center text-[#CCCCCC] hover:bg-white hover:text-[#222222] transition-colors">
+                                    <i class="fa-brands fa-facebook-f text-xs"></i>
                                 </a>
                             @endif
                             @if(!empty($settings['social_twitter']))
                                 <a href="{{ $settings['social_twitter'] }}" target="_blank"
-                                   class="w-9 h-9 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:bg-sky-500 hover:text-white transition-all">
-                                    <i class="fa-brands fa-x-twitter"></i>
+                                   class="w-8 h-8 rounded-[3px] bg-[#2B2B2B] border border-[#3D3D3D] flex items-center justify-center text-[#CCCCCC] hover:bg-white hover:text-[#222222] transition-colors">
+                                    <i class="fa-brands fa-x-twitter text-xs"></i>
                                 </a>
                             @endif
                             @if(!empty($settings['social_linkedin']))
                                 <a href="{{ $settings['social_linkedin'] }}" target="_blank"
-                                   class="w-9 h-9 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:bg-blue-700 hover:text-white transition-all">
-                                    <i class="fa-brands fa-linkedin-in"></i>
+                                   class="w-8 h-8 rounded-[3px] bg-[#2B2B2B] border border-[#3D3D3D] flex items-center justify-center text-[#CCCCCC] hover:bg-white hover:text-[#222222] transition-colors">
+                                    <i class="fa-brands fa-linkedin-in text-xs"></i>
                                 </a>
                             @endif
                         </div>
@@ -385,27 +442,27 @@ $siteIntro = \App\Facades\Settings::site('site_intro', 'Indonesian Academic Jour
 
             {{-- Custom Page Footer (from admin settings) --}}
             @if($journal->page_footer)
-                <div class="border-t border-slate-800 mt-8 pt-8">
-                    <div class="prose prose-sm prose-invert max-w-none text-slate-400">
+                <div class="border-t border-[#333333] mt-8 pt-8">
+                    <div class="prose prose-sm prose-invert max-w-none text-[#AAAAAA]">
                         {!! clean($journal->page_footer) !!}
                     </div>
                 </div>
             @endif
 
             {{-- Bottom Bar --}}
-            <div class="border-t border-slate-800 mt-8 pt-8 flex flex-col md:flex-row items-center justify-between text-sm text-slate-500">
+            <div class="border-t border-[#333333] mt-8 pt-6 flex flex-col md:flex-row items-center justify-between text-xs text-[#999999]">
                 <p>
                     © {{ date('Y') }} {{ $journal->name ?? 'IAMJOS' }}. 
                     @if($journal->publisher)
                         Published by {{ $journal->publisher }}.
                     @endif
                 </p>
-                <div class="mt-4 md:mt-0 flex items-center space-x-4">
-                    <a href="{{ route('portal.home') }}" class="hover:text-white transition-colors">
+                <div class="mt-3 md:mt-0 flex items-center space-x-4">
+                    <a href="{{ route('portal.home') }}" class="text-[#CCCCCC] hover:text-white hover:underline">
                         <i class="fa-solid fa-arrow-left mr-1"></i> Back to Portal
                     </a>
-                    <span class="text-slate-700">|</span>
-                    <span class="text-slate-600">Powered by <strong class="text-slate-400">{{ $siteTitle }}</strong></span>
+                    <span class="text-[#555555]">|</span>
+                    <span>Powered by <strong class="text-[#CCCCCC]">{{ $siteTitle }}</strong></span>
                 </div>
             </div>
         </div>

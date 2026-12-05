@@ -2,44 +2,45 @@
 
 <x-layouts.public :journal="$journal" :settings="$settings" :title="$title">
 
-    <div class="container mx-auto px-4 lg:px-0">
-
+    <div>
         {{-- BREADCRUMB --}}
-        <nav class="text-sm text-slate-500 mb-6">
+        <nav class="text-xs text-[#555555] mb-3 flex items-center gap-1.5">
             <a href="{{ route('journal.public.home', $journal->slug) }}"
-               class="hover:text-primary-600">
+               class="tf-link">
                 {{ __('Home') }}
             </a>
-            <span class="mx-2">/</span>
-            <span class="text-slate-700 font-medium">{{ __('Archives') }}</span>
+            <span>/</span>
+            <span class="text-[#222222] font-medium">{{ __('Archives') }}</span>
         </nav>
 
         {{-- PAGE TITLE --}}
-        <h1 class="text-3xl font-bold text-slate-800 mb-12">
-            {{ __('Archives') }}
-        </h1>
+        <div class="tf-section-header">
+            <h1 class="tf-h1">
+                {{ __('List of issues') }}
+            </h1>
+        </div>
 
         {{-- ARCHIVE LIST --}}
         @if($issues->count())
-            <div class="space-y-16">
+            <div class="divide-y divide-[#E5E5E5]">
 
                 @foreach($issues as $issue)
                     {{-- ISSUE ROW --}}
-                    <article class="grid grid-cols-1 lg:grid-cols-[180px_minmax(0,1fr)] gap-8 items-start">
+                    <article class="py-6 first:pt-2 grid grid-cols-1 sm:grid-cols-[120px_minmax(0,1fr)] gap-5 items-start">
 
-                        {{-- COVER (STRICT SIZE) --}}
-                        <div class="w-[180px] max-w-full">
+                        {{-- COVER --}}
+                        <div class="w-[120px] max-w-full">
                             <a href="{{ route('journal.public.issue', ['journal' => $journal->slug, 'issue' => $issue->seq_id]) }}"
                                class="block">
                                 @if($issue->cover_path)
                                     <img
                                         src="{{ Storage::disk('public')->url($issue->cover_path) }}"
                                         alt="Cover Vol {{ $issue->volume }}"
-                                        class="w-full h-auto border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-xl"
+                                        class="w-full h-auto border border-[#DCDCDC] rounded-[2px] hover:opacity-95 transition-opacity"
                                     >
                                 @else
-                                    <div class="w-full aspect-[3/4] bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-xs font-semibold uppercase rounded-xl">
-                                        {{ __('No Cover') }}
+                                    <div class="w-full aspect-[3/4] bg-[#F4F4F4] border border-[#DCDCDC] flex items-center justify-center text-[#777777] text-[11px] font-bold uppercase rounded-[2px]">
+                                        Vol. {{ $issue->volume }} ({{ $issue->number }})
                                     </div>
                                 @endif
                             </a>
@@ -47,29 +48,33 @@
 
                         {{-- ISSUE INFO --}}
                         <div class="min-w-0">
-
                             {{-- TITLE --}}
-                            <h2 class="text-2xl font-bold text-slate-900 leading-snug mb-2">
+                            <h2 class="text-lg font-bold leading-snug mb-1">
                                 <a href="{{ route('journal.public.issue', ['journal' => $journal->slug, 'issue' => $issue->seq_id]) }}"
-                                   class="hover:text-primary-700 hover:underline">
+                                   class="tf-link">
                                     {{ $issue->display_title }}
                                 </a>
-                             </h2>
+                            </h2>
 
                             {{-- META --}}
-                            <div class="text-base text-slate-500 mb-4">
-                                Vol. {{ $issue->volume }} No. {{ $issue->number }} ({{ $issue->year }})
+                            <div class="text-xs text-[#555555] mb-3">
+                                Vol. {{ $issue->volume }}, No. {{ $issue->number }} ({{ $issue->year }})
+                                @if($issue->published_at)
+                                    &middot; {{ __('Published') }}: {{ $issue->published_at->format('Y-m-d') }}
+                                @endif
                             </div>
-
-
 
                             {{-- DESCRIPTION --}}
                             @if($issue->description)
-                                <div class="prose max-w-none text-slate-700 [&_p]:text-justify">
+                                <div class="prose prose-sm max-w-none text-[#333333] mb-3">
                                     {!! clean($issue->description) !!}
                                 </div>
                             @endif
 
+                            <a href="{{ route('journal.public.issue', ['journal' => $journal->slug, 'issue' => $issue->seq_id]) }}"
+                               class="tf-btn-utility">
+                                {{ __('Browse issue') }} &rarr;
+                            </a>
                         </div>
                     </article>
                 @endforeach
@@ -77,12 +82,12 @@
             </div>
 
             {{-- PAGINATION --}}
-            <div class="mt-20">
+            <div class="mt-10 pt-4 border-t border-[#DCDCDC]">
                 {{ $issues->links() }}
             </div>
         @else
-            <div class="p-10 bg-slate-50 border border-slate-200 rounded text-center">
-                <p class="text-slate-500">{{ __('No archives available.') }}</p>
+            <div class="p-8 bg-[#F4F4F4] border border-[#DCDCDC] rounded-[3px] text-center">
+                <p class="text-sm text-[#555555]">{{ __('No archives available.') }}</p>
             </div>
         @endif
 

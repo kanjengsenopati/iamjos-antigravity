@@ -1,0 +1,327 @@
+/* ==========================================================================
+   IamJOS Public & Portal UI — Taylor & Francis Online Editorial Crisp System
+   Scoped under .tf-public so Dashboard / Editorial / Admin layouts are 100% isolated.
+   ========================================================================== */
+
+.tf-public {
+    --tf-primary: #10147E;
+    --tf-primary-hover: #0A0D5C;
+    --tf-link: #005596;
+    --tf-link-hover: #003B6F;
+    --tf-tint: #EEF4FA;
+    --tf-oa: #D94E1F;
+    --tf-border: #DCDCDC;
+    --tf-border-soft: #E5E5E5;
+    --tf-surface: #FFFFFF;
+    --tf-band: #F4F4F4;
+    --tf-ink: #222222;
+    --tf-body: #333333;
+    --tf-muted: #555555;
+    --tf-font-sans: "Open Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    --tf-font-serif: "Merriweather", Georgia, "Times New Roman", serif;
+
+    font-family: var(--tf-font-sans);
+    color: var(--tf-body);
+    background-color: var(--tf-surface);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.tf-public .tf-serif {
+    font-family: var(--tf-font-serif);
+}
+
+/* Typography Headings */
+.tf-public .tf-h1 {
+    font-size: 1.75rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--tf-ink);
+}
+
+.tf-public .tf-h2 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--tf-ink);
+}
+
+.tf-public .tf-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.625rem;
+    border-bottom: 1px solid var(--tf-border);
+    margin-bottom: 1.25rem;
+}
+
+/* Links */
+.tf-public .tf-link {
+    color: var(--tf-link);
+    text-decoration: none;
+    transition: color 140ms ease;
+}
+
+.tf-public .tf-link:hover {
+    color: var(--tf-link-hover);
+    text-decoration: underline;
+}
+
+/* Buttons — Crisp 3px Radius, Flat Solid & Outline (No Gradients/Glow) */
+.tf-public .tf-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: var(--tf-primary);
+    color: #FFFFFF;
+    border: 1px solid var(--tf-primary);
+    border-radius: 3px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+    padding: 0.5625rem 1.125rem;
+    text-decoration: none;
+    transition: background-color 150ms ease, border-color 150ms ease, filter 150ms ease;
+    cursor: pointer;
+}
+
+.tf-public .tf-btn-primary:hover {
+    filter: brightness(0.88);
+    color: #FFFFFF;
+    text-decoration: none;
+}
+
+.tf-public .tf-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: #FFFFFF;
+    color: var(--tf-link);
+    border: 1px solid var(--tf-link);
+    border-radius: 3px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+    padding: 0.5625rem 1.125rem;
+    text-decoration: none;
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    cursor: pointer;
+}
+
+.tf-public .tf-btn-outline:hover {
+    background-color: var(--tf-tint);
+    color: var(--tf-link-hover);
+    border-color: var(--tf-link-hover);
+    text-decoration: none;
+}
+
+.tf-public .tf-btn-utility {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    background-color: #FFFFFF;
+    color: var(--tf-body);
+    border: 1px solid #CCCCCC;
+    border-radius: 3px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+    padding: 0.3125rem 0.625rem;
+    text-decoration: none;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    cursor: pointer;
+}
+
+.tf-public .tf-btn-utility:hover {
+    border-color: var(--tf-link);
+    color: var(--tf-link);
+    background-color: var(--tf-tint);
+    text-decoration: none;
+}
+
+/* Badges */
+.tf-public .tf-badge-oa {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    background-color: var(--tf-oa);
+    color: #FFFFFF;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 0.25rem 0.4375rem;
+    border-radius: 2px;
+    letter-spacing: 0.01em;
+}
+
+.tf-public .tf-badge-neutral {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    background-color: var(--tf-band);
+    color: var(--tf-muted);
+    border: 1px solid var(--tf-border);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    padding: 0.2rem 0.5rem;
+    border-radius: 2px;
+}
+
+/* Crisp Editorial Cards & Panels */
+.tf-public .tf-card {
+    background-color: var(--tf-surface);
+    border: 1px solid var(--tf-border);
+    border-radius: 3px;
+    box-shadow: none;
+}
+
+.tf-public .tf-card-header {
+    background-color: var(--tf-band);
+    border-bottom: 1px solid var(--tf-border);
+    padding: 0.625rem 0.875rem;
+}
+
+.tf-public .tf-card-title {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: -0.01em;
+    color: var(--tf-ink);
+    margin: 0;
+}
+
+/* Right Sidebar Menu (T&F /journals/gacr20 Signature Style) */
+.tf-public .tf-sidebar-menu {
+    background-color: var(--tf-surface);
+    border: 1px solid var(--tf-border);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.tf-public .tf-sidebar-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    text-align: left;
+    padding: 0.625rem 0.875rem;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--tf-ink);
+    border-left: 3px solid transparent;
+    border-bottom: 1px solid var(--tf-border-soft);
+    text-decoration: none;
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.tf-public .tf-sidebar-item:last-child {
+    border-bottom: none;
+}
+
+.tf-public .tf-sidebar-item:hover {
+    background-color: #F4F6F9;
+    color: var(--tf-link);
+    text-decoration: none;
+}
+
+.tf-public .tf-sidebar-item.is-active {
+    border-left-color: var(--tf-primary);
+    background-color: var(--tf-tint);
+    color: var(--tf-primary);
+    font-weight: 700;
+}
+
+.tf-public .tf-sidebar-subitem {
+    padding-left: 1.5rem;
+    font-size: 0.78125rem;
+    color: var(--tf-body);
+}
+
+/* Custom HTML blocks rendered inside sidebar: style links & lists cleanly */
+.tf-public .tf-sidebar-prose a {
+    color: var(--tf-link);
+    text-decoration: none;
+}
+
+.tf-public .tf-sidebar-prose a:hover {
+    color: var(--tf-link-hover);
+    text-decoration: underline;
+}
+
+.tf-public .tf-sidebar-prose ul {
+    list-style: none;
+    padding-left: 0;
+    margin: 0;
+}
+
+.tf-public .tf-sidebar-prose ul li {
+    padding: 0.375rem 0;
+    border-bottom: 1px solid var(--tf-border-soft);
+    margin-bottom: 0;
+}
+
+.tf-public .tf-sidebar-prose ul li:last-child {
+    border-bottom: none;
+}
+
+/* Article Listing Row */
+.tf-public .tf-article-row {
+    padding-top: 1.125rem;
+    padding-bottom: 1.125rem;
+    border-bottom: 1px solid var(--tf-border-soft);
+}
+
+.tf-public .tf-article-row:first-child {
+    padding-top: 0.25rem;
+}
+
+/* Inputs */
+.tf-public .tf-input {
+    background-color: #FFFFFF;
+    border: 1px solid #CCCCCC;
+    border-radius: 3px;
+    color: var(--tf-ink);
+    font-size: 0.875rem;
+    padding: 0.5rem 0.75rem;
+    transition: border-color 140ms ease;
+}
+
+.tf-public .tf-input:focus {
+    outline: none;
+    border-color: var(--tf-link);
+    box-shadow: 0 0 0 2px rgba(0, 85, 150, 0.12);
+}
+
+/* Horizontal Journal Nav Tabs */
+.tf-public .tf-nav-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.75rem 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--tf-body);
+    border-bottom: 3px solid transparent;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 140ms ease, border-color 140ms ease;
+}
+
+.tf-public .tf-nav-tab:hover {
+    color: var(--tf-link);
+    border-bottom-color: var(--tf-border);
+}
+
+.tf-public .tf-nav-tab.is-active {
+    color: var(--tf-primary);
+    font-weight: 700;
+    border-bottom-color: var(--tf-primary);
+}

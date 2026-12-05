@@ -1,6 +1,6 @@
 @php
-    $primaryColor = $settings['primary_color'] ?? '#0369a1';
-    $secondaryColor = $settings['secondary_color'] ?? '#7c3aed';
+    $primaryColor = $settings['primary_color'] ?? '#10147E';
+    $secondaryColor = $settings['secondary_color'] ?? '#005596';
 
     // Get PDF Galley for citation_pdf_url (Google Scholar) — strict PDF only, never fallback to HTML/XML
     $pdfGalley = $article->galleys?->first(function ($galley) {
@@ -347,32 +347,32 @@
     {{-- ============================================ --}}
     {{-- BREADCRUMB NAVIGATION --}}
     {{-- ============================================ --}}
-    <nav class="text-sm text-slate-500 mb-8" aria-label="Breadcrumb">
-        <ol class="flex flex-wrap items-center gap-2">
+    <nav class="text-xs text-[#555555] mb-5" aria-label="Breadcrumb">
+        <ol class="flex flex-wrap items-center gap-1.5">
             <li>
                 <a href="{{ route('journal.public.home', $journal->slug) }}"
-                    class="hover:text-primary-600 hover:underline">
-                    <i class="fa-solid fa-home mr-1"></i>Home
+                    class="tf-link">
+                    Home
                 </a>
             </li>
-            <li class="text-slate-400">/</li>
+            <li class="text-[#999999]">/</li>
             <li>
                 <a href="{{ route('journal.public.archives', $journal->slug) }}"
-                    class="hover:text-primary-600 hover:underline">
+                    class="tf-link">
                     Archives
                 </a>
             </li>
             @if ($issue)
-                <li class="text-slate-400">/</li>
+                <li class="text-[#999999]">/</li>
                 <li>
                     <a href="{{ route('journal.public.issue', [$journal->slug, $issue->seq_id]) }}"
-                        class="hover:text-primary-600 hover:underline">
+                        class="tf-link">
                         Vol. {{ $issue->volume }} No. {{ $issue->number }} ({{ $issue->year }})
                     </a>
                 </li>
             @endif
-            <li class="text-slate-400">/</li>
-            <li class="text-slate-800 font-medium truncate max-w-xs">
+            <li class="text-[#999999]">/</li>
+            <li class="text-[#222222] font-medium truncate max-w-xs">
                 {{ Str::limit($article->title, 40) }}
             </li>
         </ol>
@@ -412,7 +412,11 @@
             @endif
 
             {{-- 1. TITLE --}}
-            <h1 class="text-3xl md:text-4xl font-serif font-bold text-slate-900 leading-tight">
+            <div class="flex items-center gap-2 mb-2">
+                <span class="text-xs font-bold uppercase tracking-tight text-[#555555]">{{ $article->section?->title ?? __('Research Article') }}</span>
+                <span class="tf-badge-oa">Open Access</span>
+            </div>
+            <h1 class="text-2xl md:text-[32px] tf-serif font-bold text-[#222222] leading-tight tracking-[-0.015em] !mt-1">
                 {{ $article->title }}
             </h1>
             {!! app(\App\Services\CitationService::class)->generateCOinS($article, $journal) !!}
@@ -504,12 +508,11 @@
 
             {{-- 5. ABSTRACT (Orange Underline) --}}
             @if ($article->abstract)
-                <div class="pt-6">
-                    <h3
-                        class="text-xl font-bold text-slate-800 border-b-4 border-orange-400 inline-block mb-4 pb-1 uppercase tracking-wide">
+                <div class="pt-4 border-t border-[#DCDCDC]">
+                    <h3 class="tf-h2 mb-3">
                         Abstract
                     </h3>
-                    <div class="prose max-w-none text-slate-700 leading-relaxed text-justify">
+                    <div class="prose max-w-none tf-serif text-[15px] text-[#333333] leading-[1.75]">
                         {!! clean($article->abstract) !!}
                     </div>
                 </div>

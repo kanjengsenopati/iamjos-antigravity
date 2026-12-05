@@ -1,17 +1,15 @@
-{{-- Search Block - System Component --}}
+{{-- Search Block - System Component (T&F Crisp Style) --}}
 @props(['journal', 'block'])
 
 <form action="{{ route('journal.public.search', $journal->slug) }}" method="GET">
-    <div class="relative">
+    <div class="flex items-stretch">
         <input type="text" name="q" 
             placeholder="{{ __('Search articles...') }}"
-            class="w-full pl-10 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <i class="fa-solid fa-search text-gray-400"></i>
-        </div>
+            class="tf-input flex-1 min-w-0 rounded-r-none border-r-0 text-[13px]">
+        <button type="submit" 
+            class="tf-btn-primary rounded-l-none px-3 text-[13px]"
+            aria-label="{{ __('Search') }}">
+            <i class="fa-solid fa-search text-xs"></i>
+        </button>
     </div>
-    <button type="submit" 
-        class="w-full mt-2 px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors">
-        {{ __('Search') }}
-    </button>
 </form>

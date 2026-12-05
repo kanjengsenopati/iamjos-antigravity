@@ -2,10 +2,73 @@
 @props(['journal', 'sidebarBlocks' => collect()])
 
 @php
-    $primaryColor = $journal->getWebsiteSettings()['primary_color'] ?? '#0369a1';
+    $primaryColor = $journal->getWebsiteSettings()['primary_color'] ?? '#10147E';
 @endphp
 
-<div class="space-y-6">
+<div class="space-y-5">
+    {{-- Taylor & Francis Style Structured Journal Menu (Always accessible on Right Rail) --}}
+    <div class="tf-sidebar-menu" x-data="{ openAuthors: {{ request()->routeIs('journal.public.author-guidelines') || request()->routeIs('journal.submissions.*') ? 'true' : 'false' }}, openEditorial: {{ request()->routeIs('journal.public.editorial-team') || request()->routeIs('journal.public.about') || request()->routeIs('journal.public.contact') ? 'true' : 'false' }} }">
+        <div class="tf-card-header">
+            <h3 class="tf-card-title">{{ __('Journal Menu') }}</h3>
+        </div>
+        <nav aria-label="{{ __('Journal navigation') }}">
+            <a href="{{ route('journal.public.home', $journal->slug) }}"
+                class="tf-sidebar-item {{ request()->routeIs('journal.public.home') ? 'is-active' : '' }}">
+                <span>{{ __('Journal homepage') }}</span>
+            </a>
+            <a href="{{ route('journal.public.current', $journal->slug) }}"
+                class="tf-sidebar-item {{ request()->routeIs('journal.public.current') ? 'is-active' : '' }}">
+                <span>{{ __('Current issue') }}</span>
+            </a>
+            <a href="{{ route('journal.public.archives', $journal->slug) }}"
+                class="tf-sidebar-item {{ request()->routeIs('journal.public.archives') ? 'is-active' : '' }}">
+                <span>{{ __('List of issues') }}</span>
+            </a>
+
+            {{-- Collapsible Group: For Authors --}}
+            <div>
+                <button type="button" @click="openAuthors = !openAuthors"
+                    class="tf-sidebar-item font-semibold bg-[#FAFAFA]">
+                    <span>{{ __('For authors') }}</span>
+                    <i class="fa-solid text-[10px] text-[#555555]" :class="openAuthors ? 'fa-minus' : 'fa-plus'"></i>
+                </button>
+                <div x-show="openAuthors" x-collapse x-cloak class="bg-white border-b border-[#E5E5E5]">
+                    <a href="{{ route('journal.public.author-guidelines', $journal->slug) }}"
+                        class="tf-sidebar-item tf-sidebar-subitem {{ request()->routeIs('journal.public.author-guidelines') ? 'is-active' : '' }}">
+                        <span>{{ __('Instructions for authors') }}</span>
+                    </a>
+                    <a href="{{ route('journal.submissions.create', $journal->slug) }}"
+                        class="tf-sidebar-item tf-sidebar-subitem border-b-0 {{ request()->routeIs('journal.submissions.create') ? 'is-active' : '' }}">
+                        <span>{{ __('Submit an article') }}</span>
+                    </a>
+                </div>
+            </div>
+
+            {{-- Collapsible Group: Journal Information --}}
+            <div>
+                <button type="button" @click="openEditorial = !openEditorial"
+                    class="tf-sidebar-item font-semibold bg-[#FAFAFA]">
+                    <span>{{ __('Journal information') }}</span>
+                    <i class="fa-solid text-[10px] text-[#555555]" :class="openEditorial ? 'fa-minus' : 'fa-plus'"></i>
+                </button>
+                <div x-show="openEditorial" x-collapse x-cloak class="bg-white border-b border-[#E5E5E5]">
+                    <a href="{{ route('journal.public.about', $journal->slug) }}"
+                        class="tf-sidebar-item tf-sidebar-subitem {{ request()->routeIs('journal.public.about') ? 'is-active' : '' }}">
+                        <span>{{ __('Aims & scope') }}</span>
+                    </a>
+                    <a href="{{ route('journal.public.editorial-team', $journal->slug) }}"
+                        class="tf-sidebar-item tf-sidebar-subitem {{ request()->routeIs('journal.public.editorial-team') ? 'is-active' : '' }}">
+                        <span>{{ __('Editorial board') }}</span>
+                    </a>
+                    <a href="{{ route('journal.public.contact', $journal->slug) }}"
+                        class="tf-sidebar-item tf-sidebar-subitem border-b-0 {{ request()->routeIs('journal.public.contact') ? 'is-active' : '' }}">
+                        <span>{{ __('Contact journal') }}</span>
+                    </a>
+                </div>
+            </div>
+        </nav>
+    </div>
+
     @forelse($sidebarBlocks as $block)
         @php
             // Normalize type: 'custom' is treated as 'block'
@@ -16,15 +79,16 @@
         @endphp
 
         @if ($type === 'page' && $block->slug)
-            {{-- CASE 3: Custom Page Link + Teaser Content --}}
-            {{-- CASE 3: Custom Page Link + Teaser Content (Clickable Card) --}}
+            {{-- CASE 3: Custom Page Link + Teaser Content (T&F Crisp Panel) --}}
+            @php
+                $isActivePage = request()->fullUrlIs(route('journal.custom-page', ['journal' => $journal->slug, 'path' => $block->slug]));
+            @endphp
             <a href="{{ route('journal.custom-page', ['journal' => $journal->slug, 'path' => $block->slug]) }}"
-                class="block mb-6 custom-page-{{ $block->id }} bg-white border border-slate-200 rounded-lg shadow-sm hover:shadow-md hover:border-indigo-300 transition-all group overflow-hidden">
+                class="block custom-page-{{ $block->id }} tf-card hover:border-[var(--tf-link)] transition-colors group overflow-hidden {{ $isActivePage ? 'border-l-[3px] border-l-[var(--tf-primary)]' : '' }}">
 
                 @if ($block->show_title)
-                    <div class="px-4 py-3 border-b border-slate-200 group-hover:bg-indigo-50 transition-colors">
-                        <h3
-                            class="font-bold text-slate-800 uppercase tracking-wider text-xs group-hover:text-indigo-700 transition-colors">
+                    <div class="tf-card-header group-hover:bg-[#EEF4FA] transition-colors">
+                        <h3 class="tf-card-title group-hover:text-[var(--tf-link)] transition-colors">
                             {{ __($block->title) }}
                         </h3>
                     </div>
@@ -69,16 +133,17 @@
                 @endphp
 
                 {{-- Render Sidebar Content (Teaser) --}}
-                <div class="p-4 prose prose-sm max-w-none text-slate-600 group-hover:text-slate-800 transition-colors">
+                <div class="p-3.5 prose prose-sm max-w-none tf-sidebar-prose text-[#333333]">
                     {!! $teaserContent !!}
                 </div>
             </a>
         @elseif ($type === 'block')
-            {{-- CASE 1: Custom HTML Block (RAW / NAKED STYLE) --}}
-            <div class="mb-6 custom-block-{{ $block->id }}">
+            {{-- CASE 1: Custom HTML Block (T&F Crisp Framed Panel) --}}
+            <div class="custom-block-{{ $block->id }} tf-card overflow-hidden">
                 @if ($block->show_title)
-                    <h3 class="font-bold text-slate-800 mb-2 border-b pb-2 uppercase tracking-wider text-xs">
-                        {{ __($block->title) }}</h3>
+                    <div class="tf-card-header">
+                        <h3 class="tf-card-title">{{ __($block->title) }}</h3>
+                    </div>
                 @endif
 
                 @php
@@ -119,26 +184,26 @@
                     }
                 @endphp
 
-                {{-- Render Content RAW --}}
-                <div class="prose prose-sm max-w-none">
+                {{-- Render Content --}}
+                <div class="p-3.5 prose prose-sm max-w-none tf-sidebar-prose text-[#333333]">
                     {!! $blockContent !!}
                 </div>
             </div>
         @elseif ($type === 'system')
-            {{-- CASE 2: System Block (CARD STYLE) --}}
-            <div class="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden mb-6">
+            {{-- CASE 2: System Block (T&F Crisp Panel) --}}
+            <div class="tf-card overflow-hidden">
                 {{-- Block Header --}}
-                <div class="px-4 py-3 border-b border-slate-200 bg-slate-50">
-                    <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
+                <div class="tf-card-header">
+                    <h3 class="tf-card-title flex items-center gap-2">
                         @if ($block->icon ?? false)
-                            <i class="{{ $block->icon }}" style="color: {{ $primaryColor }};"></i>
+                            <i class="{{ $block->icon }} text-xs" style="color: {{ $primaryColor }};"></i>
                         @endif
                         {{ __($block->title) }}
                     </h3>
                 </div>
 
                 {{-- Block Content --}}
-                <div class="p-4">
+                <div class="p-3.5">
                     @if ($block->component_name ?? false)
                         {{-- Render System Component Dynamically --}}
                         @if (view()->exists('components.' . $block->component_name) ||

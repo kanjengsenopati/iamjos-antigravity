@@ -1,32 +1,32 @@
 @props(['journal', 'block'])
 @php
-    $primaryColor = $journal->getWebsiteSettings()['primary_color'] ?? '#0369a1';
+    $primaryColor = $journal->getWebsiteSettings()['primary_color'] ?? '#10147E';
     $currentIssue = $journal->issues()->where('is_published', true)->orderBy('published_at', 'desc')->first();
 @endphp
 
 @if($currentIssue)
-<div class="px-4 pb-1">
+<div>
     @if($currentIssue->cover_path)
-        <a href="{{ route('journal.public.current', $journal->slug) }}" class="block mb-4">
+        <a href="{{ route('journal.public.current', $journal->slug) }}" class="block mb-3">
             <img src="{{ Storage::disk('public')->url($currentIssue->cover_path) }}" 
                     alt="{{ $currentIssue->display_title }}"
-                    class="w-full rounded-lg shadow-sm hover:shadow-md transition-shadow">
+                    class="w-full rounded-[2px] border border-[#DCDCDC] hover:opacity-95 transition-opacity">
         </a>
     @endif
-    <div class="text-center">
+    <div>
         <a href="{{ route('journal.public.current', $journal->slug) }}" 
-            class="text-sm font-semibold hover:underline" style="color: {{ $primaryColor }};">
+            class="tf-link text-[13px] font-bold block leading-snug">
             {{ $currentIssue->display_title }}
         </a>
         @if($currentIssue->published_at)
-            <p class="text-xs text-slate-500 mt-1">
+            <p class="text-xs text-[#555555] mt-1">
                 {{ __('Published') }}: {{ $currentIssue->published_at->format('Y-m-d') }}
             </p>
         @endif
     </div>
 </div>
 @else
-<div class="px-4 pb-1">
-    <p class="text-sm text-slate-500 italic text-center">{{ __('No issues published yet.') }}</p>
+<div>
+    <p class="text-xs text-[#555555]">{{ __('No issues published yet.') }}</p>
 </div>
 @endif

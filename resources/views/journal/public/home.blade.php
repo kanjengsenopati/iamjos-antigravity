@@ -1,7 +1,7 @@
 {{-- Journal Landing Page (OJS 3.3 Modern Style) --}}
 @php
-    $primaryColor = $settings['primary_color'] ?? '#0369a1';
-    $secondaryColor = $settings['secondary_color'] ?? '#7c3aed';
+    $primaryColor = $settings['primary_color'] ?? '#10147E';
+    $secondaryColor = $settings['secondary_color'] ?? '#005596';
 
     // OJS 3.3 Logic: Show homepage image in body only if NOT used as header background
     $showHomepageImageInBody = $journal->homepage_image_path && !$journal->show_homepage_image_in_header;
@@ -11,113 +11,103 @@
     {{-- Announcement Banner (if any urgent announcements) --}}
     @if ($announcements->where('is_urgent', true)->isNotEmpty())
         @php $urgentAnnouncement = $announcements->where('is_urgent', true)->first(); @endphp
-        <div class="bg-amber-50 border-l-4 border-amber-500 p-4 mb-6 rounded-r-lg">
-            <div class="flex items-start">
-                <div class="flex-shrink-0">
-                    <i class="fa-solid fa-bullhorn text-amber-500 text-lg"></i>
-                </div>
-                <div class="ml-3 flex-1">
-                    <p class="text-sm font-semibold text-amber-800">{{ $urgentAnnouncement->title }}</p>
-                    <p class="text-sm text-amber-700 mt-1">
+        <div class="bg-[#FDF8EC] border border-[#E8D39E] border-l-[3px] border-l-[#D94E1F] p-4 mb-6 rounded-[3px]">
+            <div class="flex items-start gap-3">
+                <i class="fa-solid fa-bullhorn text-[#D94E1F] text-sm mt-0.5 shrink-0"></i>
+                <div class="flex-1 min-w-0">
+                    <p class="text-sm font-bold text-[#222222]">{{ $urgentAnnouncement->title }}</p>
+                    <p class="text-[13px] text-[#555555] mt-0.5">
                         {{ Str::limit($urgentAnnouncement->excerpt ?? $urgentAnnouncement->content, 150) }}</p>
                 </div>
-                <a href="#announcements" class="text-sm text-amber-600 hover:underline">View all</a>
+                <a href="#announcements" class="tf-link text-xs font-semibold shrink-0">{{ __('View all') }}</a>
             </div>
         </div>
     @endif
 
     {{-- Homepage Image (OJS 3.3: Show in body when NOT used as header background) --}}
     @if ($showHomepageImageInBody)
-        <div class="mb-8">
+        <div class="mb-7">
             <img src="{{ Storage::disk('public')->url($journal->homepage_image_path) }}" alt="{{ $journal->name }}"
-                class="w-full h-auto rounded-lg shadow-md">
+                class="w-full h-auto rounded-[3px] border border-[#DCDCDC]">
         </div>
     @endif
 
-    {{-- MAIN CONTENT (Full Width) --}}
+    {{-- MAIN CONTENT --}}
     <div>
         <div class="w-full">
 
             {{-- Journal Summary Section --}}
             @if ($journal->show_summary && !empty($journal->summary))
-                <section class="mb-8 px-5">
-                    <div class="bg-white rounded-[24px] shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-8">
-                        <div class="flex items-center gap-4 mb-6">
-                            <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
-                                style="background: {{ $primaryColor }}15;">
-                                <i class="fa-solid fa-book-open text-xl" style="color: {{ $primaryColor }};"></i>
-                            </div>
-                            <h2 class="text-[22px] font-bold text-slate-900 leading-tight">
-                                {{ __('Welcome to') }} {{ $journal->name }}
-                            </h2>
-                        </div>
-                        <div class="text-[14px] font-medium text-slate-600 leading-relaxed text-justify prose prose-slate max-w-none [&_p]:text-justify">
-                            {!! clean($journal->summary) !!}
-                        </div>
+                <section class="mb-8">
+                    <div class="tf-section-header">
+                        <h2 class="tf-h2">{{ __('About this journal') }}</h2>
+                        <a href="{{ route('journal.public.about', $journal->slug) }}" class="tf-link text-xs font-semibold">
+                            {{ __('Aims & scope') }} &rarr;
+                        </a>
+                    </div>
+                    <div class="prose prose-sm max-w-none text-[#333333] leading-relaxed">
+                        {!! clean($journal->summary) !!}
                     </div>
                 </section>
             @endif
 
-            {{-- Current Issue Section (OJS 3.3 Style) --}}
+            {{-- Current Issue Section (T&F Editorial Crisp) --}}
             @if ($currentIssue)
-                <section class="mb-8">
-                    {{-- Section Header (OJS Style) --}}
-                    <div class="mb-8">
-                        <h2
-                            class="text-xl font-bold text-slate-700 uppercase tracking-wide inline-block border-b-4 border-orange-400 pb-1">
-                            {{ __('Current Issue') }}
-                        </h2>
+                <section class="mb-9">
+                    <div class="tf-section-header">
+                        <h2 class="tf-h2">{{ __('Current Issue') }}</h2>
+                        <a href="{{ route('journal.public.archives', $journal->slug) }}" class="tf-link text-[13px] font-semibold">
+                            {{ __('View all issues') }} &rarr;
+                        </a>
                     </div>
 
                     {{-- Issue Info Block (Cover + Description) --}}
-                    <div
-                        class="flex flex-col md:flex-row gap-6 mb-10 bg-white rounded-[24px] shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-6">
-                        {{-- Cover Image (Fixed Size) --}}
+                    <div class="flex flex-col md:flex-row gap-6 mb-8 bg-[#F4F4F4] border border-[#DCDCDC] rounded-[3px] p-5">
+                        {{-- Cover Image --}}
                         <div class="flex-shrink-0">
                             @if ($currentIssue->cover_path)
                                 <a href="{{ route('journal.public.current', $journal->slug) }}">
                                     <img src="{{ Storage::disk('public')->url($currentIssue->cover_path) }}"
                                         alt="Cover Vol {{ $currentIssue->volume }}"
-                                        class="w-48 h-auto rounded shadow-lg border border-slate-200 hover:shadow-xl transition-shadow mx-auto md:mx-0">
+                                        class="w-36 h-auto rounded-[2px] border border-[#CCCCCC] hover:opacity-95 transition-opacity mx-auto md:mx-0">
                                 </a>
                             @else
-                                <div
-                                    class="w-48 h-64 bg-slate-100 flex items-center justify-center text-slate-400 rounded border border-slate-200 mx-auto md:mx-0">
-                                    <i class="fa-regular fa-image text-4xl"></i>
+                                <div class="w-36 h-48 bg-white flex items-center justify-center text-[#999999] rounded-[2px] border border-[#DCDCDC] mx-auto md:mx-0">
+                                    <i class="fa-regular fa-image text-3xl"></i>
                                 </div>
                             @endif
                         </div>
 
                         {{-- Issue Details --}}
                         <div class="flex-1 min-w-0">
-                            <h3 class="text-2xl font-bold text-slate-900 mb-3 leading-tight">
+                            <h3 class="text-xl font-bold text-[#222222] mb-2 leading-tight">
                                 Vol. {{ $currentIssue->volume }} No. {{ $currentIssue->number }}
                                 ({{ $currentIssue->year }})@if ($currentIssue->title)
                                     : {{ $currentIssue->title }}
                                 @endif
                             </h3>
 
-                            {{-- Description (HTML Rendered) --}}
+                            {{-- Description --}}
                             @if ($currentIssue->description)
-                                <div class="prose prose-sm prose-slate max-w-none mb-4 text-justify [&_p]:text-justify">
+                                <div class="prose prose-sm max-w-none text-[#333333] mb-3">
                                     {!! clean($currentIssue->description) !!}
                                 </div>
                             @endif
 
                             {{-- Metadata --}}
-                            <div class="space-y-2 text-sm text-slate-700 mt-4">
+                            <div class="space-y-1 text-[13px] text-[#555555] mt-3">
                                 @if ($currentIssue->published_at)
                                     <p>
-                                        <span class="font-bold text-slate-900">{{ __('Published') }}:</span>
+                                        <strong class="text-[#222222]">{{ __('Published') }}:</strong>
                                         {{ $currentIssue->published_at->format('Y-m-d') }}
                                     </p>
                                 @endif
 
                                 @if ($currentIssue->metadata['doi'] ?? false)
                                     <p>
-                                        <span class="font-bold text-slate-900">DOI:</span>
+                                        <strong class="text-[#222222]">DOI:</strong>
                                         <a href="https://doi.org/{{ $currentIssue->metadata['doi'] }}"
-                                            class="text-blue-600 hover:underline break-all" target="_blank">
+                                            class="tf-link break-all" target="_blank">
                                             https://doi.org/{{ $currentIssue->metadata['doi'] }}
                                         </a>
                                     </p>
@@ -151,53 +141,44 @@
                     @endphp
 
                     @if ($issueArticles->isNotEmpty())
-                        <div class="bg-white rounded-[24px] shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-6">
-                            <h3 class="text-xl font-bold text-slate-700 border-b border-slate-200 pb-2 mb-6">{{ __('Articles') }}
-                            </h3>
+                        <div>
+                            <div class="tf-section-header">
+                                <h3 class="tf-h2">{{ __('Articles') }}</h3>
+                                <span class="text-xs text-[#555555]">{{ $issueArticles->count() }} {{ __('articles') }}</span>
+                            </div>
 
-                            <div class="space-y-8">
+                            <div>
                                 @foreach ($issueArticles as $article)
                                     <x-public.article-row :article="$article" :journal="$journal" />
                                 @endforeach
                             </div>
                         </div>
                     @else
-                        <div class="bg-slate-50 rounded-lg p-8 text-center">
-                            <i class="fa-regular fa-folder-open text-4xl text-slate-300 mb-3"></i>
-                            <p class="text-slate-500">{{ __('No articles published in this issue yet.') }}</p>
+                        <div class="bg-[#F4F4F4] border border-[#DCDCDC] rounded-[3px] p-8 text-center">
+                            <i class="fa-regular fa-folder-open text-3xl text-[#999999] mb-2"></i>
+                            <p class="text-sm text-[#555555]">{{ __('No articles published in this issue yet.') }}</p>
                         </div>
                     @endif
                 </section>
             @else
                 {{-- No Current Issue --}}
-                <section class="mb-8 px-5">
-                    <div class="bg-white rounded-[24px] shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-8">
-                        <div class="flex items-center gap-4 mb-6">
-                            <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
-                                style="background: {{ $primaryColor }}15;">
-                                <i class="fa-solid fa-book text-xl" style="color: {{ $primaryColor }};"></i>
-                            </div>
-                            <h2 class="text-[22px] font-bold text-slate-900 leading-tight">
-                                {{ __('Welcome to') }} {{ $journal->name }}
-                            </h2>
-                        </div>
-                        
-                        <p class="text-[14px] font-medium text-slate-600 mb-8 text-justify leading-relaxed">
+                <section class="mb-8">
+                    <div class="tf-card p-6">
+                        <h2 class="tf-h2 mb-3">
+                            {{ __('Welcome to') }} {{ $journal->name }}
+                        </h2>
+                        <p class="text-sm text-[#333333] mb-5 leading-relaxed">
                             {{ $journal->description ?? 'A peer-reviewed scholarly journal dedicated to advancing knowledge and research.' }}
                         </p>
 
-                        <div class="flex flex-wrap gap-3">
+                        <div class="flex flex-wrap gap-2.5">
                             <a href="{{ route('journal.submissions.create', $journal->slug) }}"
-                                class="inline-flex items-center px-5 py-2.5 text-sm font-bold text-white rounded-xl transition-all shadow-sm hover:shadow-md"
-                                style="background: {{ $primaryColor }};">
-                                <i class="fa-solid fa-paper-plane mr-2"></i>
-                                {{ __('Submit Your Research') }}
+                                class="tf-btn-primary">
+                                {{ __('Submit an article') }}
                             </a>
                             <a href="{{ route('journal.public.about', $journal->slug) }}"
-                                class="inline-flex items-center px-5 py-2.5 text-sm font-bold border rounded-xl transition-colors hover:bg-slate-50"
-                                style="color: {{ $primaryColor }}; border-color: {{ $primaryColor }};">
-                                <i class="fa-solid fa-info-circle mr-2"></i>
-                                {{ __('Learn More') }}
+                                class="tf-btn-outline">
+                                {{ __('Aims & scope') }}
                             </a>
                         </div>
                     </div>
@@ -205,22 +186,18 @@
 
                 {{-- Latest Articles (Alternative when no issue) --}}
                 @if ($latestArticles->isNotEmpty())
-                    <section class="mb-8 px-5">
-                        <div class="mb-6 flex items-center justify-between">
-                            <h2 class="text-xl font-bold text-slate-700 uppercase tracking-wide inline-block border-b-4 border-orange-400 pb-1">
-                                Latest Articles
-                            </h2>
-                            <a href="{{ route('journal.public.archives', $journal->slug) }}" class="text-sm font-bold text-blue-600 hover:underline">
-                                View All Archives
+                    <section class="mb-8">
+                        <div class="tf-section-header">
+                            <h2 class="tf-h2">{{ __('Latest articles') }}</h2>
+                            <a href="{{ route('journal.public.archives', $journal->slug) }}" class="tf-link text-[13px] font-semibold">
+                                {{ __('View all archives') }} &rarr;
                             </a>
                         </div>
 
-                        <div class="bg-white rounded-[24px] shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-6">
-                            <div class="space-y-8">
-                                @foreach ($latestArticles as $article)
-                                    <x-public.article-row :article="$article" :journal="$journal" />
-                                @endforeach
-                            </div>
+                        <div>
+                            @foreach ($latestArticles as $article)
+                                <x-public.article-row :article="$article" :journal="$journal" />
+                            @endforeach
                         </div>
                     </section>
                 @endif
@@ -229,25 +206,17 @@
             {{-- Announcements Section --}}
             @if ($announcements->isNotEmpty())
                 <section id="announcements" class="mb-8">
-                    <div class="flex items-center justify-between mb-6 pb-3 border-b-2"
-                        style="border-color: {{ $primaryColor }};">
-                        <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2">
-                            <i class="fa-solid fa-bullhorn text-lg" style="color: {{ $primaryColor }};"></i>
-                            Announcements
-                        </h2>
+                    <div class="tf-section-header">
+                        <h2 class="tf-h2">{{ __('Announcements') }}</h2>
                     </div>
 
-                    <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    <div class="grid gap-4 md:grid-cols-2">
                         @foreach ($announcements as $announcement)
-                            <div
-                                class="bg-white rounded-lg shadow-sm border {{ $announcement->is_urgent ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200' }} p-5 card-hover">
+                            <div class="tf-card p-4 {{ $announcement->is_urgent ? 'border-l-[3px] border-l-[#D94E1F] bg-[#FDF8EC]/40' : '' }} card-hover">
                                 @if ($announcement->is_urgent)
-                                    <span
-                                        class="inline-flex items-center px-2 py-0.5 text-xs font-medium text-amber-700 bg-amber-100 rounded-full mb-2">
-                                        <i class="fa-solid fa-star mr-1"></i> Important
-                                    </span>
+                                    <span class="tf-badge-oa mb-2">{{ __('Important') }}</span>
                                 @endif
-                                <p class="text-xs text-slate-500 mb-2">
+                                <p class="text-xs text-[#555555] mb-1.5">
                                     {{ \Carbon\Carbon::parse($announcement->created_at)->format('M d, Y') }}
                                 </p>
                                 <h3 class="text-base font-semibold text-slate-900 mb-2 line-clamp-2">

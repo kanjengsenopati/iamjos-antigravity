@@ -38,10 +38,9 @@
     <meta name="twitter:description" content="{{ $siteDesc }}">
     <meta name="twitter:image" content="{{ asset('assets/media/logos/logo.webp') }}">
 
-    {{-- Fonts --}}
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    {{-- Fonts (Taylor & Francis Editorial Crisp: Open Sans + Merriweather) --}}
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link href="https://fonts.bunny.net/css?family=open-sans:400,500,600,700&family=merriweather:400,700&display=swap" rel="stylesheet">
 
     {{-- Font Awesome --}}
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -73,7 +72,7 @@
     @stack('styles')
 </head>
 
-<body class="antialiased font-sans bg-gray-50 text-gray-900">
+<body class="tf-public antialiased bg-white text-[#333333]">
     {{-- ============================================ --}}
     {{-- DYNAMIC NAVIGATION BAR --}}
     {{-- ============================================ --}}

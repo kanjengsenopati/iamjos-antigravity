@@ -10,34 +10,32 @@
     $siteIntro = Settings::site('site_intro', '');
 @endphp
 
-<footer class="bg-slate-900 text-slate-300 font-sans border-t border-slate-800">
+<footer class="bg-[#1E1E1E] text-[#CCCCCC] border-t border-[#333333]">
 
     {{-- MAIN FOOTER CONTENT --}}
-    <div class="container mx-auto px-4 py-12">
-        @if($footer)
-            {{-- CUSTOM FOOTER CONTENT --}}
-            <div class="prose prose-invert max-w-none">
+    @if($footer)
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+            <div class="prose prose-sm prose-invert max-w-none text-[#AAAAAA]">
                 {!! $footer !!}
             </div>
-        @endif
-    </div>
-    </div>
+        </div>
+    @endif
 
     {{-- BOTTOM BAR: COPYRIGHT --}}
-    <div class="bg-slate-950 py-6 border-t border-slate-800">
-        <div class="container mx-auto px-4 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-slate-500">
+    <div class="bg-[#161616] py-5 border-t border-[#2E2E2E]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-3 text-xs text-[#999999]">
             <div>
                 &copy; {{ date('Y') }}
                 @if($siteTitle)
-                    <strong>{{ $siteTitle }}</strong>.
+                    <strong class="text-[#CCCCCC]">{{ $siteTitle }}</strong>.
                 @endif
                 All rights reserved.
             </div>
             @if($siteTitle)
             <div class="flex items-center gap-1">
-                Powered by <a href="{{ config('app.url') }}" class="text-slate-400 hover:text-white font-bold ml-1">{{ $siteTitle }}</a>
+                Powered by <a href="{{ config('app.url') }}" class="text-[#CCCCCC] hover:text-white hover:underline font-semibold ml-1">{{ $siteTitle }}</a>
                 @if($siteIntro)
-                    <span class="ml-1">- {{ $siteIntro }}</span>
+                    <span class="ml-1">&middot; {{ $siteIntro }}</span>
                 @endif
             </div>
             @endif

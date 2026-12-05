@@ -20,100 +20,61 @@
     });
 @endphp
 
-<section class="w-full bg-white pt-10 pb-16 relative overflow-hidden">
-    {{-- Optional: Very subtle background decoration (mesh/blob) --}}
-    <div class="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
-        <div
-            class="absolute top-[-10%] right-[-5%] w-[500px] h-[500px] bg-purple-100/50 rounded-full blur-[100px] opacity-60">
-        </div>
-        <div
-            class="absolute bottom-[-10%] left-[-10%] w-[600px] h-[600px] bg-indigo-50/50 rounded-full blur-[120px] opacity-60">
-        </div>
-    </div>
+<section class="w-full bg-[#F4F4F4] border-b border-[#DCDCDC] py-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center text-center">
 
-    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center text-center">
-
-        {{-- 1. SOCIAL PROOF (Avatars & Stars) --}}
+        {{-- 1. SOCIAL PROOF --}}
         @if ($config['show_social_proof'] ?? false)
-            <div class="flex flex-col sm:flex-row items-center gap-4 mb-4">
-                {{-- Avatars --}}
+            <div class="flex flex-wrap items-center justify-center gap-3 mb-4">
                 @if (!empty($config['logos']))
-                    <div class="flex -space-x-3 overflow-hidden">
+                    <div class="flex -space-x-2 overflow-hidden">
                         @foreach (array_slice($config['logos'], 0, 4) as $logo)
-                            <img class="inline-block h-8 w-8 rounded-full ring-2 ring-white object-contain bg-white shadow-sm"
+                            <img class="inline-block h-7 w-7 rounded-[2px] border border-[#DCDCDC] object-contain bg-white"
                                 src="{{ Storage::disk('public')->url($logo) }}" alt="Institution Logo" />
                         @endforeach
-
-                        @if ($journalsCount > 4)
-                            <div
-                                class="h-8 w-8 rounded-full ring-2 ring-white bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-600 border border-slate-200 shadow-sm">
-                                +{{ $journalsCount - 4 }}</div>
-                        @endif
                     </div>
                 @endif
-
-                {{-- Stars & Text --}}
-                <div class="flex flex-col items-start">
-                    <div class="flex text-indigo-500 mb-0.5">
-                        @for ($i = 0; $i < 5; $i++)
-                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20">
-                                <path
-                                    d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                            </svg>
-                        @endfor
-                    </div>
-                    <span class="text-xs text-slate-600 font-medium">Trusted by {{ $journalsCount }}+
-                        Institutions</span>
-                </div>
+                <span class="text-xs text-[#555555] font-semibold">
+                    {{ __('Trusted by') }} {{ $journalsCount }}+ {{ __('Institutions') }}
+                </span>
             </div>
         @endif
 
         {{-- 2. HEADLINE --}}
         @if($headline)
-        <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 mb-4 max-w-4xl leading-[1.1]">
+        <h1 class="text-3xl md:text-[38px] font-bold tracking-[-0.02em] text-[#222222] mb-3 max-w-4xl leading-tight">
             {!! __($headline) !!}
         </h1>
         @endif
 
         {{-- 3. SUBTITLE --}}
         @if($subheadline)
-        <p class="text-base md:text-lg text-slate-500 mb-6 max-w-2xl mx-auto leading-relaxed font-normal">
+        <p class="text-[15px] md:text-base text-[#555555] mb-6 max-w-2xl mx-auto leading-relaxed">
             {{ __($subheadline) }}
         </p>
         @endif
 
-        {{-- 4. SEARCH BAR (Pixel Perfect) --}}
-        <form action="{{ route('portal.search') }}" method="GET" class="w-full max-w-2xl relative mx-auto mt-2">
-            <div class="relative flex items-center group">
-
-                {{-- Glow Effect --}}
-                <div
-                    class="absolute -inset-0.5 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-2xl blur opacity-30 group-hover:opacity-75 transition duration-500">
-                </div>
-
-                {{-- INPUT FIELD --}}
+        {{-- 4. SEARCH BAR (Taylor & Francis Crisp Integrated Bar) --}}
+        <form action="{{ route('portal.search') }}" method="GET" class="w-full max-w-2xl mx-auto mt-1">
+            <div class="flex items-stretch">
                 <input type="text" name="q"
-                    class="relative w-full h-14 pl-6 pr-32 rounded-2xl border-2 border-transparent bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 text-base shadow-2xl transition-all"
-                    placeholder="{{ __('Search titles, abstracts, or keywords...') }}">
-
-                {{-- BUTTON (Floating Inside) --}}
-                <div class="absolute right-1.5 top-1.5 bottom-1.5">
-                    <button type="submit"
-                        class="h-full px-6 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl transition-all shadow-md hover:shadow-lg hover:scale-[1.02] active:scale-95 flex items-center justify-center text-sm">
-                        {{ __('Search') }}
-                    </button>
-                </div>
-
+                    class="tf-input flex-1 min-w-0 h-12 rounded-r-none border-r-0 text-[14px]"
+                    placeholder="{{ __('Enter keywords, authors, DOI, or journal titles...') }}">
+                <button type="submit"
+                    class="tf-btn-primary h-12 rounded-l-none px-6 text-sm shrink-0">
+                    <i class="fa-solid fa-search text-xs"></i>
+                    <span>{{ __('Search') }}</span>
+                </button>
             </div>
         </form>
 
         {{-- 5. QUICK TAGS --}}
         @if($popularKeywords->isNotEmpty())
-            <div class="mt-6 flex flex-wrap justify-center items-center gap-2 text-xs md:text-sm text-slate-500">
-                <span class="font-medium text-slate-400">{{ __('Popular Queries:') }}</span>
+            <div class="mt-5 flex flex-wrap justify-center items-center gap-2 text-xs text-[#555555]">
+                <span class="font-semibold text-[#555555]">{{ __('Popular Queries:') }}</span>
                 @foreach($popularKeywords as $keyword)
                     <a href="{{ route('portal.search', ['q' => $keyword->content]) }}"
-                        class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 transition-colors border border-slate-200/50">
+                        class="px-2.5 py-1 rounded-[3px] bg-white border border-[#DCDCDC] text-[#333333] hover:border-[var(--tf-link)] hover:text-[var(--tf-link)] transition-colors">
                         {{ $keyword->content }}
                     </a>
                 @endforeach
