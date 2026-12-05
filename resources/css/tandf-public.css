@@ -770,14 +770,14 @@
     font-size: 0.8125rem !important;
     font-weight: 700 !important;
     line-height: 1.3 !important;
-    color: #FFFFFF !important;
     text-align: left !important;
     margin-top: 0.75rem;
     margin-bottom: 0.5rem;
 }
 
 .tf-public .tf-sidebar-section-banner .tf-sidebar-svg-icon {
-    color: rgba(255, 255, 255, 0.92) !important;
+    color: currentColor !important;
+    opacity: 0.9;
     width: 15px;
     height: 15px;
     margin: 0 !important;
