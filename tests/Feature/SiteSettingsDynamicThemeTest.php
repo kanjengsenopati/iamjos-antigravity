@@ -343,4 +343,53 @@ class SiteSettingsDynamicThemeTest extends TestCase
             ->assertSee('data-hero-style="scientific-emerald"', false)
             ->assertSee('data-search-button-style="text_only"', false);
     }
+
+    public function test_wide_modal_ajax_config_and_stay_in_modal_json_save(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $admin = $this->createSuperAdmin();
+
+        $heroBlock = SiteContentBlock::create([
+            'key' => 'hero_search',
+            'title' => 'Hero Search',
+            'is_active' => true,
+            'sort_order' => 1,
+            'config' => ['hero_style' => 'academic-gradient', 'hero_alignment' => 'center'],
+        ]);
+
+        // Index page uses Wide Modal button for hero_search and includes proper input borders
+        $this->actingAs($admin)->get(route('admin.site.appearance.index'))
+            ->assertOk()
+            ->assertSee('editBlock(' . $heroBlock->id . ')', false)
+            ->assertSee('border border-slate-300 bg-white', false)
+            ->assertSee('max-w-6xl', false);
+
+        // Fetch config JSON for Wide Modal
+        $this->actingAs($admin)->getJson(route('admin.site.appearance.config', $heroBlock))
+            ->assertOk()
+            ->assertJsonPath('key', 'hero_search')
+            ->assertJsonPath('config.hero_style', 'academic-gradient')
+            ->assertJsonStructure(['id', 'key', 'title', 'is_active', 'config', 'background_image_url', 'site_title']);
+
+        // Save via AJAX FormData (Accept: application/json) and verify JSON payload returns updated URL without redirect
+        $fakeImage = \Illuminate\Http\UploadedFile::fake()->image('modal-bg.jpg', 1920, 600);
+        $response = $this->actingAs($admin)->putJson(route('admin.site.appearance.update', $heroBlock), [
+            'title' => 'Hero Search Updated',
+            'is_active_submitted' => '1',
+            'is_active' => '1',
+            'background_image' => $fakeImage,
+            'config' => [
+                'hero_style' => 'scientific-emerald',
+                'hero_alignment' => 'center',
+                'search_button_style' => 'icon_text',
+                'hero_overlay_opacity' => '75',
+            ],
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('block.title', 'Hero Search Updated')
+            ->assertJsonPath('block.config.hero_style', 'scientific-emerald');
+        $this->assertNotEmpty($response->json('block.background_image_url'));
+    }
 }

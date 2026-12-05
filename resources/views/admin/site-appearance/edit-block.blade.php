@@ -3,6 +3,10 @@
 @section('title', ($isId ? 'Edit Blok: ' : 'Edit Block: ') . $block->title)
 
 @section('content')
+@php
+    $fieldClass = 'w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-800 placeholder:text-slate-400 shadow-2xs transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none';
+    $selectFieldClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-2xs transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none';
+@endphp
     <div class="min-h-screen bg-gray-50 py-8">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             {{-- Header --}}
@@ -29,7 +33,8 @@
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Judul Bagian' : 'Section Title' }}</label>
                                 <input type="text" name="title" value="{{ $block->title }}"
-                                    class="w-full rounded-lg border-gray-300 focus:border-blue-500 focus:ring-blue-500">
+                                    placeholder="{{ $isId ? 'Contoh: Hero Search' : 'e.g., Hero Search' }}"
+                                    class="{{ $fieldClass }}">
                             </div>
 
                             <div class="flex items-center gap-3">
@@ -54,7 +59,7 @@
                                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Theme Latar Hero (4 Opsi Default)' : 'Hero Background Theme (4 Default Options)' }}</label>
-                                            <select name="config[hero_style]" class="w-full rounded-lg border-gray-300">
+                                            <select name="config[hero_style]" class="{{ $fieldClass }}">
                                                 @foreach (\App\Support\PublicThemeConfig::heroBackgroundThemes() as $bgKey => $bgLabel)
                                                     <option value="{{ $bgKey }}" {{ $block->getConfig('hero_style', \App\Support\PublicThemeConfig::DEFAULT_HERO_STYLE) === $bgKey ? 'selected' : '' }}>
                                                         {{ $bgLabel }}
@@ -64,7 +69,7 @@
                                         </div>
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Alignment Konten Hero (Judul, Pencarian, Tautan)' : 'Hero Content Alignment (Title, Search, Links)' }}</label>
-                                            <select name="config[hero_alignment]" class="w-full rounded-lg border-gray-300">
+                                            <select name="config[hero_alignment]" class="{{ $fieldClass }}">
                                                 @foreach (\App\Support\PublicThemeConfig::heroAlignments() as $alignKey => $alignLabel)
                                                     <option value="{{ $alignKey }}" {{ $block->getConfig('hero_alignment', \App\Support\PublicThemeConfig::DEFAULT_HERO_ALIGNMENT) === $alignKey ? 'selected' : '' }}>
                                                         {{ $alignLabel }}
@@ -126,35 +131,37 @@
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Teks Eyebrow (Opsional)' : 'Eyebrow Text (Optional)' }}</label>
                                         <input type="text" name="config[eyebrow]" value="{{ $block->getConfig('eyebrow') }}"
                                             placeholder="{{ \App\Facades\Settings::site('site_title', config('app.name')) }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            class="{{ $fieldClass }}">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">Headline</label>
                                         <input type="text" name="config[headline]" value="{{ $block->getConfig('headline') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            placeholder="{{ $isId ? 'Contoh: Discover Peer-Reviewed Scientific Research' : 'e.g., Discover Peer-Reviewed Scientific Research' }}"
+                                            class="{{ $fieldClass }}">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">Subheadline</label>
                                         <input type="text" name="config[subheadline]"
                                             value="{{ $block->getConfig('subheadline') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            placeholder="{{ $isId ? 'Contoh: Jelajahi jurnal ilmiah open-access, artikel, dan prosiding lintas disiplin.' : 'e.g., Explore open-access journals, articles, and proceedings across disciplines.' }}"
+                                            class="{{ $fieldClass }}">
                                     </div>
                                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Placeholder Pencarian' : 'Search Placeholder' }}</label>
                                             <input type="text" name="config[search_placeholder]"
                                                 value="{{ $block->getConfig('search_placeholder', 'Enter keywords, authors, DOI, or journal titles...') }}"
-                                                class="w-full rounded-lg border-gray-300">
+                                                class="{{ $fieldClass }}">
                                         </div>
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Label Tombol Cari (CTA)' : 'Search Button Label (CTA)' }}</label>
                                             <input type="text" name="config[cta_label]"
                                                 value="{{ $block->getConfig('cta_label', 'Search') }}"
-                                                class="w-full rounded-lg border-gray-300">
+                                                class="{{ $fieldClass }}">
                                         </div>
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Style Tombol Aksi Cari' : 'Search Action Button Style' }}</label>
-                                            <select name="config[search_button_style]" class="w-full rounded-lg border-gray-300">
+                                            <select name="config[search_button_style]" class="{{ $fieldClass }}">
                                                 @foreach (\App\Support\PublicThemeConfig::heroSearchButtonStyles() as $btnKey => $btnLabel)
                                                     <option value="{{ $btnKey }}" {{ $block->getConfig('search_button_style', \App\Support\PublicThemeConfig::DEFAULT_HERO_BUTTON_STYLE) === $btnKey ? 'selected' : '' }}>
                                                         {{ $btnLabel }}
@@ -207,7 +214,7 @@
 
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Theme Style Kartu Stat (Academic & Scientific)' : 'Stat Card Theme Style (Academic & Scientific)' }}</label>
-                                            <select name="config[hero_stat_style]" class="w-full rounded-lg border-gray-300">
+                                            <select name="config[hero_stat_style]" class="{{ $fieldClass }}">
                                                 @foreach (\App\Support\PublicThemeConfig::heroStatCardStyles() as $styleKey => $styleLabel)
                                                     <option value="{{ $styleKey }}" {{ $block->getConfig('hero_stat_style', \App\Support\PublicThemeConfig::DEFAULT_HERO_STAT_STYLE) === $styleKey ? 'selected' : '' }}>
                                                         {{ $styleLabel }}
@@ -284,24 +291,24 @@
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Judul Bagian' : 'Section Title' }}</label>
                                             <input type="text" name="config[title]"
                                                 value="{{ $block->getConfig('title', $block->key === 'journal_directory' ? 'Journal Directory' : 'Featured Journals') }}"
-                                                class="w-full rounded-lg border-gray-300">
+                                                class="{{ $fieldClass }}">
                                         </div>
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Label Tautan CTA' : 'CTA Link Label' }}</label>
                                             <input type="text" name="config[cta_label]"
                                                 value="{{ $block->getConfig('cta_label', 'View all journals') }}"
-                                                class="w-full rounded-lg border-gray-300">
+                                                class="{{ $fieldClass }}">
                                         </div>
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Subjudul' : 'Subtitle' }}</label>
                                         <input type="text" name="config[subtitle]" value="{{ $block->getConfig('subtitle') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            class="{{ $fieldClass }}">
                                     </div>
                                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Mode Tampilan Default' : 'Default View Mode' }}</label>
-                                            <select name="config[default_view_mode]" class="w-full rounded-lg border-gray-300">
+                                            <select name="config[default_view_mode]" class="{{ $fieldClass }}">
                                                 <option value="grid" {{ $block->getConfig('default_view_mode', 'grid') === 'grid' ? 'selected' : '' }}>
                                                     {{ $isId ? 'Grid (Kartu)' : 'Grid (Cards)' }}
                                                 </option>
@@ -312,7 +319,7 @@
                                         </div>
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Kolom (Mode Grid)' : 'Columns (Grid Mode)' }}</label>
-                                            <select name="config[columns]" class="w-full rounded-lg border-gray-300">
+                                            <select name="config[columns]" class="{{ $fieldClass }}">
                                                 @foreach ([2, 3, 4] as $i)
                                                     <option value="{{ $i }}" {{ (int) $block->getConfig('columns', 4) === $i ? 'selected' : '' }}>
                                                         {{ $i }} {{ $isId ? 'Kolom' : 'Columns' }}
@@ -323,7 +330,7 @@
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Jumlah Jurnal Maksimum' : 'Max Journals to Show' }}</label>
                                             <input type="number" name="config[limit]" value="{{ $block->getConfig('limit', 8) }}"
-                                                min="1" max="50" class="w-full rounded-lg border-gray-300">
+                                                min="1" max="50" class="{{ $fieldClass }}">
                                         </div>
                                     </div>
                                     <div class="flex flex-wrap items-center gap-5 pt-2">
@@ -373,11 +380,11 @@
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Judul Bagian' : 'Section Title' }}</label>
                                         <input type="text" name="config[title]"
                                             value="{{ $block->getConfig('title', 'Indexed by Major Databases') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            class="{{ $fieldClass }}">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Mode Tata Letak' : 'Layout Mode' }}</label>
-                                        <select name="config[layout]" class="w-full rounded-lg border-gray-300">
+                                        <select name="config[layout]" class="{{ $fieldClass }}">
                                             <option value="auto"
                                                 {{ $block->getConfig('layout', 'auto') === 'auto' ? 'selected' : '' }}>{{ $isId ? 'Otomatis (Marquee jika > 6 logo)' : 'Auto (Marquee if > 6 logos)' }}</option>
                                             <option value="static-grid"
@@ -440,25 +447,25 @@
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Judul Bagian' : 'Section Title' }}</label>
                                             <input type="text" name="config[title]"
                                                 value="{{ $block->getConfig('title', 'Latest Publications') }}"
-                                                class="w-full rounded-lg border-gray-300">
+                                                class="{{ $fieldClass }}">
                                         </div>
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Label Tautan CTA' : 'CTA Link Label' }}</label>
                                             <input type="text" name="config[cta_label]"
                                                 value="{{ $block->getConfig('cta_label', 'View all articles') }}"
-                                                class="w-full rounded-lg border-gray-300">
+                                                class="{{ $fieldClass }}">
                                         </div>
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Subjudul' : 'Subtitle' }}</label>
                                         <input type="text" name="config[subtitle]"
                                             value="{{ $block->getConfig('subtitle') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            class="{{ $fieldClass }}">
                                     </div>
                                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Mode Tampilan Default' : 'Default View Mode' }}</label>
-                                            <select name="config[default_view_mode]" class="w-full rounded-lg border-gray-300">
+                                            <select name="config[default_view_mode]" class="{{ $fieldClass }}">
                                                 <option value="grid" {{ $block->getConfig('default_view_mode', 'grid') === 'grid' ? 'selected' : '' }}>
                                                     {{ $isId ? 'Grid (Kartu)' : 'Grid (Cards)' }}
                                                 </option>
@@ -469,7 +476,7 @@
                                         </div>
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Kolom (Mode Grid)' : 'Columns (Grid Mode)' }}</label>
-                                            <select name="config[columns]" class="w-full rounded-lg border-gray-300">
+                                            <select name="config[columns]" class="{{ $fieldClass }}">
                                                 @foreach ([2, 3, 4] as $i)
                                                     <option value="{{ $i }}" {{ (int) $block->getConfig('columns', 3) === $i ? 'selected' : '' }}>
                                                         {{ $i }} {{ $isId ? 'Kolom' : 'Columns' }}
@@ -481,7 +488,7 @@
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Artikel untuk Ditampilkan' : 'Articles to Show' }}</label>
                                             <input type="number" name="config[limit]"
                                                 value="{{ $block->getConfig('limit', 6) }}" min="1" max="30"
-                                                class="w-full rounded-lg border-gray-300">
+                                                class="{{ $fieldClass }}">
                                         </div>
                                     </div>
                                     <div class="flex flex-wrap items-center gap-5 pt-2">
@@ -545,19 +552,19 @@
                                         <label class="block text-sm font-medium text-gray-700 mb-2">Headline</label>
                                         <input type="text" name="config[headline]"
                                             value="{{ $block->getConfig('headline', 'Stay Updated') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            class="{{ $fieldClass }}">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">Subheadline</label>
                                         <input type="text" name="config[subheadline]"
                                             value="{{ $block->getConfig('subheadline') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            class="{{ $fieldClass }}">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Teks Tombol' : 'Button Text' }}</label>
                                         <input type="text" name="config[button_text]"
                                             value="{{ $block->getConfig('button_text', 'Subscribe') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            class="{{ $fieldClass }}">
                                     </div>
                                 </div>
                             @break
@@ -567,14 +574,14 @@
                                 <div class="space-y-4">
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Konten HTML' : 'HTML Content' }}</label>
-                                        <textarea name="config[html_content]" rows="10" class="w-full rounded-lg border-gray-300 font-mono text-sm">{{ $block->getConfig('html_content') }}</textarea>
+                                        <textarea name="config[html_content]" rows="10" class="{{ $fieldClass }} font-mono">{{ $block->getConfig('html_content') }}</textarea>
                                         <p class="text-xs text-gray-500 mt-1">⚠️ {{ $isId ? 'Hati-hati dengan HTML kustom. Hanya gunakan konten tepercaya.' : 'Be careful with custom HTML. Only use trusted content.' }}</p>
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Kelas CSS' : 'CSS Classes' }}</label>
                                         <input type="text" name="config[css_classes]"
                                             value="{{ $block->getConfig('css_classes') }}"
-                                            class="w-full rounded-lg border-gray-300" placeholder="e.g., bg-gray-100 py-8">
+                                            class="{{ $fieldClass }}" placeholder="e.g., bg-gray-100 py-8">
                                     </div>
                                 </div>
                             @break
@@ -586,13 +593,13 @@
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Judul Bagian' : 'Section Title' }}</label>
                                         <input type="text" name="config[title]"
                                             value="{{ $block->getConfig('title', 'Platform Statistics') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            class="{{ $fieldClass }}">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Subjudul' : 'Subtitle' }}</label>
                                         <input type="text" name="config[subtitle]"
                                             value="{{ $block->getConfig('subtitle') }}"
-                                            class="w-full rounded-lg border-gray-300">
+                                            class="{{ $fieldClass }}">
                                     </div>
 
                                     {{-- Current Statistics --}}
@@ -630,13 +637,13 @@
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Durasi Animasi (ms)' : 'Animation Duration (ms)' }}</label>
                                             <input type="number" name="config[animation_duration]"
                                                 value="{{ $block->getConfig('animation_duration', 2000) }}" min="500"
-                                                max="5000" class="w-full rounded-lg border-gray-300">
+                                                max="5000" class="{{ $fieldClass }}">
                                         </div>
                                         <div>
                                             <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Jeda Animasi (ms)' : 'Animation Delay (ms)' }}</label>
                                             <input type="number" name="config[animation_delay]"
                                                 value="{{ $block->getConfig('animation_delay', 200) }}" min="0"
-                                                max="1000" class="w-full rounded-lg border-gray-300">
+                                                max="1000" class="{{ $fieldClass }}">
                                         </div>
                                     </div>
 
@@ -671,10 +678,10 @@
                                                     {{ $value ? 'checked' : '' }} class="rounded border-gray-300 text-blue-600">
                                             @elseif(is_array($value))
                                                 <textarea name="config[{{ $key }}]" rows="3"
-                                                    class="w-full rounded-lg border-gray-300 font-mono text-sm">{{ json_encode($value, JSON_PRETTY_PRINT) }}</textarea>
+                                                    class="{{ $fieldClass }} font-mono">{{ json_encode($value, JSON_PRETTY_PRINT) }}</textarea>
                                             @else
                                                 <input type="text" name="config[{{ $key }}]"
-                                                    value="{{ $value }}" class="w-full rounded-lg border-gray-300">
+                                                    value="{{ $value }}" class="{{ $fieldClass }}">
                                             @endif
                                         </div>
                                     @endforeach

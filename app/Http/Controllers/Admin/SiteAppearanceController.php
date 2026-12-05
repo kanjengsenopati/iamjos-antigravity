@@ -154,7 +154,22 @@ class SiteAppearanceController extends Controller
         SiteContentBlock::clearCache();
 
         if ($request->wantsJson()) {
-            return response()->json(['success' => true, 'message' => 'Block updated successfully']);
+            $bgPath = $block->getConfig('background_image');
+            $logos = $block->getConfig('logos', []);
+            return response()->json([
+                'success' => true,
+                'message' => 'Block updated successfully',
+                'block' => [
+                    'id' => $block->id,
+                    'key' => $block->key,
+                    'title' => $block->title,
+                    'description' => $block->description,
+                    'is_active' => (bool) $block->is_active,
+                    'config' => $block->config ?? [],
+                    'background_image_url' => $bgPath ? Storage::disk('public')->url($bgPath) : null,
+                    'logos_urls' => collect($logos)->mapWithKeys(fn ($p) => [$p => Storage::disk('public')->url($p)])->all(),
+                ],
+            ]);
         }
 
         return redirect()
@@ -167,13 +182,20 @@ class SiteAppearanceController extends Controller
      */
     public function getConfig(SiteContentBlock $block)
     {
+        $bgPath = $block->getConfig('background_image');
+        $logos = $block->getConfig('logos', []);
+
         $data = [
             'id' => $block->id,
             'key' => $block->key,
             'title' => $block->title,
             'description' => $block->description,
             'config' => $block->config ?? [],
-            'is_active' => $block->is_active,
+            'is_active' => (bool) $block->is_active,
+            'background_image_url' => $bgPath ? Storage::disk('public')->url($bgPath) : null,
+            'logos_urls' => collect($logos)->mapWithKeys(fn ($p) => [$p => Storage::disk('public')->url($p)])->all(),
+            'site_title' => \App\Facades\Settings::site('site_title', config('app.name')),
+            'site_intro' => \App\Facades\Settings::site('site_intro', ''),
         ];
 
         // For featured_journals block, include journals list
@@ -220,6 +242,9 @@ class SiteAppearanceController extends Controller
 
         if ($request->has('title')) {
             $block->title = $request->input('title');
+        }
+        if ($request->has('is_active')) {
+            $block->is_active = $request->boolean('is_active');
         }
 
         if ($request->has('config')) {
