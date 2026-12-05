@@ -51,6 +51,12 @@
     $heroStatStyle = in_array($rawHeroStatStyle, $validHeroStatStyles, true)
         ? $rawHeroStatStyle
         : \App\Support\PublicThemeConfig::DEFAULT_HERO_STAT_STYLE;
+    $rawHeroStatAlignment = (string) ($config['hero_stat_alignment'] ?? \App\Support\PublicThemeConfig::DEFAULT_HERO_STAT_ALIGNMENT);
+    $validHeroStatAlignments = array_keys(\App\Support\PublicThemeConfig::heroStatAlignments());
+    $heroStatAlignment = in_array($rawHeroStatAlignment, $validHeroStatAlignments, true)
+        ? $rawHeroStatAlignment
+        : \App\Support\PublicThemeConfig::DEFAULT_HERO_STAT_ALIGNMENT;
+    $statCentered = $heroStatAlignment === 'center';
     $isEditorialLight = !$hasCustomBg && $heroStyle === 'editorial-light';
 
     $heroInlineStyle = match (true) {
@@ -239,15 +245,15 @@
     </div>
 </section>
 
-{{-- Hero Section Stat Cards (ON/OFF + 4 Academic/Scientific Flat Styles) --}}
+{{-- Hero Section Stat Cards (ON/OFF + 4 Academic/Scientific Flat Styles + Alignment) --}}
 @if($showHeroStats)
-    <section class="relative z-10 -mt-8 mb-6" data-hero-stat-style="{{ $heroStatStyle }}">
+    <section class="relative z-10 -mt-8 mb-6" data-hero-stat-style="{{ $heroStatStyle }}" data-hero-stat-alignment="{{ $heroStatAlignment }}">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             @if($heroStatStyle === 'editorial_top_accent')
                 {{-- Style 2: Editorial Top-Accent Cards (4 Cards, 3px Primary Top Bar) --}}
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     @foreach($heroStats as $stat)
-                        <div class="bg-white border border-[#dde3ec] border-t-[3px] rounded-lg p-4 shadow-xs flex items-start justify-between gap-3"
+                        <div class="bg-white border border-[#dde3ec] border-t-[3px] rounded-lg p-4 shadow-xs flex {{ $statCentered ? 'flex-col-reverse items-center text-center gap-2' : 'items-start justify-between text-left gap-3' }}"
                              style="border-top-color: var(--tf-primary, #12355b);">
                             <div class="min-w-0">
                                 <div class="text-[11px] font-bold uppercase tracking-wide text-[#5b6878]">{{ $stat['label'] }}</div>
@@ -275,9 +281,9 @@
                 {{-- Style 3: Scholarly Metric Ledger (STM Left 3px Accent Bar) --}}
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                     @foreach($heroStats as $idx => $stat)
-                        <div class="bg-white border border-[#dcdcdc] border-l-[3px] rounded-[3px] px-4 py-3.5"
+                        <div class="bg-white border border-[#dcdcdc] border-l-[3px] rounded-[3px] px-4 py-3.5 {{ $statCentered ? 'text-center' : 'text-left' }}"
                              style="border-left-color: {{ $idx % 2 === 0 ? 'var(--tf-primary, #12355b)' : 'var(--tf-ac-accent, #e8a317)' }};">
-                            <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-tight text-[#555555]">
+                            <div class="flex items-center {{ $statCentered ? 'justify-center' : 'justify-start' }} gap-1.5 text-[11px] font-bold uppercase tracking-tight text-[#555555]">
                                 <span style="color: var(--tf-primary, #12355b);" aria-hidden="true">
                                     @if($stat['key'] === 'journals')
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
@@ -302,7 +308,7 @@
                 {{-- Style 4: Minimal Framed Scientific Bar (Compact Circle Outline Icons) --}}
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                     @foreach($heroStats as $stat)
-                        <div class="bg-white border border-[#e2e8f0] hover:border-[var(--tf-primary,#12355b)] transition-colors rounded-xl px-4 py-3.5 flex items-center gap-3.5 shadow-xs">
+                        <div class="bg-white border border-[#e2e8f0] hover:border-[var(--tf-primary,#12355b)] transition-colors rounded-xl px-4 py-3.5 flex items-center {{ $statCentered ? 'justify-center text-left' : 'justify-start text-left' }} gap-3.5 shadow-xs">
                             <div class="w-10 h-10 rounded-full border border-[#dde3ec] bg-[#f8fafc] text-[#cc8f14] flex items-center justify-center shrink-0" aria-hidden="true">
                                 @if($stat['key'] === 'journals')
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
@@ -329,7 +335,7 @@
                 {{-- Style 1 (Default): Overlapping Academic Strip --}}
                 <dl class="tf-stat-strip grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[#dde3ec] overflow-hidden">
                     @foreach($heroStats as $stat)
-                        <div class="px-3 py-5 flex flex-col items-center text-center">
+                        <div class="px-5 py-5 flex flex-col {{ $statCentered ? 'items-center text-center' : 'items-start text-left' }}">
                             <div class="mb-1.5 text-[#cc8f14]" aria-hidden="true">
                                 @if($stat['key'] === 'journals')
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>

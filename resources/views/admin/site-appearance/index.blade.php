@@ -432,7 +432,7 @@
                                         </template>
                                     </div>
 
-                                    {{-- Hero Stat Cards (ON/OFF + 4 Academic Styles + Mini Preview Beneath) --}}
+                                    {{-- Hero Stat Cards (ON/OFF + 4 Academic Styles + Alignment + Mini Preview Beneath) --}}
                                     <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
                                         <div class="flex items-center justify-between gap-2">
                                             <label class="text-xs font-semibold text-slate-700">{{ $isId ? 'Kartu Stat Hero Section' : 'Hero Section Stat Cards' }}</label>
@@ -442,12 +442,25 @@
                                                 <span>{{ $isId ? 'Aktifkan (ON)' : 'Enable (ON)' }}</span>
                                             </label>
                                         </div>
-                                        <select x-model="currentBlock.config.hero_stat_style" class="{{ $selectClass }}">
-                                            @foreach (\App\Support\PublicThemeConfig::heroStatCardStyles() as $styleKey => $styleLabel)
-                                                <option value="{{ $styleKey }}">{{ $styleLabel }}</option>
-                                            @endforeach
-                                        </select>
-                                        {{-- Live Mini Preview for Stat Card Style --}}
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <div>
+                                                <label class="block text-[11px] font-medium text-slate-500 mb-1">{{ $isId ? 'Gaya Kartu Stat' : 'Stat Card Style' }}</label>
+                                                <select x-model="currentBlock.config.hero_stat_style" class="{{ $selectClass }}">
+                                                    @foreach (\App\Support\PublicThemeConfig::heroStatCardStyles() as $styleKey => $styleLabel)
+                                                        <option value="{{ $styleKey }}">{{ $styleLabel }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[11px] font-medium text-slate-500 mb-1">{{ $isId ? 'Alignment Kartu Stat' : 'Stat Card Alignment' }}</label>
+                                                <select x-model="currentBlock.config.hero_stat_alignment" class="{{ $selectClass }}">
+                                                    @foreach (\App\Support\PublicThemeConfig::heroStatAlignments() as $sAlignKey => $sAlignLabel)
+                                                        <option value="{{ $sAlignKey }}">{{ $sAlignLabel }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                        </div>
+                                        {{-- Live Mini Preview for Stat Card Style + Alignment --}}
                                         <template x-if="!currentBlock.config.show_hero_stats">
                                             <div class="rounded-lg border border-dashed border-slate-300 bg-white py-2 text-center text-xs text-slate-400">
                                                 {{ $isId ? 'Kartu Stat Hero dinonaktifkan (OFF)' : 'Hero Stat Cards disabled (OFF)' }}
@@ -456,7 +469,7 @@
                                         <template x-if="currentBlock.config.show_hero_stats && currentBlock.config.hero_stat_style === 'overlapping_strip'">
                                             <div class="grid grid-cols-4 divide-x divide-slate-200 bg-white border border-slate-200 rounded-lg overflow-hidden">
                                                 <template x-for="item in [['14','Journals'],['842','Articles'],['1.2k','Authors'],['48k','Downloads']]">
-                                                    <div class="py-1.5 text-center">
+                                                    <div class="py-1.5 px-2" :class="currentBlock.config.hero_stat_alignment === 'left' ? 'text-left' : 'text-center'">
                                                         <div class="text-xs font-bold text-[#12355b]" x-text="item[0]"></div>
                                                         <div class="text-[10px] text-slate-500" x-text="item[1]"></div>
                                                     </div>
@@ -466,7 +479,8 @@
                                         <template x-if="currentBlock.config.show_hero_stats && currentBlock.config.hero_stat_style === 'editorial_top_accent'">
                                             <div class="grid grid-cols-4 gap-1.5">
                                                 <template x-for="item in [['14','Journals'],['842','Articles'],['1.2k','Authors'],['48k','Downloads']]">
-                                                    <div class="bg-white border border-slate-200 border-t-2 border-t-[#12355b] rounded p-1.5">
+                                                    <div class="bg-white border border-slate-200 border-t-2 border-t-[#12355b] rounded p-1.5"
+                                                         :class="currentBlock.config.hero_stat_alignment === 'center' ? 'text-center' : 'text-left'">
                                                         <div class="text-[9px] font-bold uppercase text-slate-500" x-text="item[1]"></div>
                                                         <div class="text-xs font-bold text-slate-900" x-text="item[0]"></div>
                                                     </div>
@@ -477,7 +491,7 @@
                                             <div class="grid grid-cols-4 gap-1.5">
                                                 <template x-for="(item, idx) in [['14','Journals'],['842','Articles'],['1.2k','Authors'],['48k','Downloads']]">
                                                     <div class="bg-white border border-slate-200 border-l-2 rounded-xs p-1.5"
-                                                         :class="idx % 2 === 0 ? 'border-l-[#12355b]' : 'border-l-amber-500'">
+                                                         :class="[idx % 2 === 0 ? 'border-l-[#12355b]' : 'border-l-amber-500', currentBlock.config.hero_stat_alignment === 'center' ? 'text-center' : 'text-left']">
                                                         <div class="text-[9px] font-bold uppercase text-slate-500" x-text="item[1]"></div>
                                                         <div class="text-xs font-bold text-slate-900" x-text="item[0]"></div>
                                                     </div>
@@ -487,7 +501,8 @@
                                         <template x-if="currentBlock.config.show_hero_stats && currentBlock.config.hero_stat_style === 'minimal_framed_bar'">
                                             <div class="grid grid-cols-4 gap-1.5">
                                                 <template x-for="item in [['14','Journals'],['842','Articles'],['1.2k','Authors'],['48k','Downloads']]">
-                                                    <div class="bg-white border border-slate-200 rounded-lg p-1.5 flex items-center gap-1.5">
+                                                    <div class="bg-white border border-slate-200 rounded-lg p-1.5 flex items-center gap-1.5"
+                                                         :class="currentBlock.config.hero_stat_alignment === 'center' ? 'justify-center text-center' : 'justify-start text-left'">
                                                         <span class="w-4 h-4 rounded-full bg-slate-100 border border-slate-200 text-[8px] flex items-center justify-center text-amber-600 shrink-0">●</span>
                                                         <div class="min-w-0">
                                                             <div class="text-xs font-bold text-[#12355b] leading-none" x-text="item[0]"></div>
@@ -1284,6 +1299,7 @@ function pageBuilder() {
                     data.config.show_popular_topics = data.config.show_popular_topics !== undefined ? Boolean(data.config.show_popular_topics) : true;
                     data.config.show_hero_stats = data.config.show_hero_stats !== undefined ? Boolean(data.config.show_hero_stats) : true;
                     data.config.hero_stat_style = data.config.hero_stat_style || '{{ \App\Support\PublicThemeConfig::DEFAULT_HERO_STAT_STYLE }}';
+                    data.config.hero_stat_alignment = data.config.hero_stat_alignment || '{{ \App\Support\PublicThemeConfig::DEFAULT_HERO_STAT_ALIGNMENT }}';
                     data.config.show_social_proof = data.config.show_social_proof !== undefined ? Boolean(data.config.show_social_proof) : false;
                 }
 

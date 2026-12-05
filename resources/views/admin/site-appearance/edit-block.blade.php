@@ -212,15 +212,27 @@
                                             </label>
                                         </div>
 
-                                        <div>
-                                            <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Theme Style Kartu Stat (Academic & Scientific)' : 'Stat Card Theme Style (Academic & Scientific)' }}</label>
-                                            <select name="config[hero_stat_style]" class="{{ $fieldClass }}">
-                                                @foreach (\App\Support\PublicThemeConfig::heroStatCardStyles() as $styleKey => $styleLabel)
-                                                    <option value="{{ $styleKey }}" {{ $block->getConfig('hero_stat_style', \App\Support\PublicThemeConfig::DEFAULT_HERO_STAT_STYLE) === $styleKey ? 'selected' : '' }}>
-                                                        {{ $styleLabel }}
-                                                    </option>
-                                                @endforeach
-                                            </select>
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div>
+                                                <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Theme Style Kartu Stat (Academic & Scientific)' : 'Stat Card Theme Style (Academic & Scientific)' }}</label>
+                                                <select name="config[hero_stat_style]" class="{{ $fieldClass }}">
+                                                    @foreach (\App\Support\PublicThemeConfig::heroStatCardStyles() as $styleKey => $styleLabel)
+                                                        <option value="{{ $styleKey }}" {{ $block->getConfig('hero_stat_style', \App\Support\PublicThemeConfig::DEFAULT_HERO_STAT_STYLE) === $styleKey ? 'selected' : '' }}>
+                                                            {{ $styleLabel }}
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="block text-sm font-medium text-gray-700 mb-2">{{ $isId ? 'Alignment Kartu Stat' : 'Stat Card Alignment' }}</label>
+                                                <select name="config[hero_stat_alignment]" class="{{ $fieldClass }}">
+                                                    @foreach (\App\Support\PublicThemeConfig::heroStatAlignments() as $sAlignKey => $sAlignLabel)
+                                                        <option value="{{ $sAlignKey }}" {{ $block->getConfig('hero_stat_alignment', \App\Support\PublicThemeConfig::DEFAULT_HERO_STAT_ALIGNMENT) === $sAlignKey ? 'selected' : '' }}>
+                                                            {{ $sAlignLabel }}
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
                                         </div>
                                     </div>
 

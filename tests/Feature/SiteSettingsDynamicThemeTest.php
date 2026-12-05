@@ -233,12 +233,15 @@ class SiteSettingsDynamicThemeTest extends TestCase
                 'config' => [
                     'show_hero_stats' => '1',
                     'hero_stat_style' => $styleKey,
+                    'hero_stat_alignment' => $styleKey === 'minimal_framed_bar' ? 'center' : 'left',
                 ],
             ])->assertRedirect();
 
+            $expectedStatAlign = $styleKey === 'minimal_framed_bar' ? 'center' : 'left';
             $html = $this->get(route('portal.home'))
                 ->assertOk()
                 ->assertSee('data-hero-stat-style="' . $styleKey . '"', false)
+                ->assertSee('data-hero-stat-alignment="' . $expectedStatAlign . '"', false)
                 ->getContent();
 
             // Standalone stats_counter Alpine x-data="statsCounter()" should be skipped when Hero stats are ON

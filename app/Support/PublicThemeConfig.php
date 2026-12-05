@@ -17,6 +17,7 @@ class PublicThemeConfig
     public const DEFAULT_PRIMARY_COLOR = '#12355b';
     public const DEFAULT_ACCENT_COLOR = '#e8a317';
     public const DEFAULT_HERO_STAT_STYLE = 'overlapping_strip';
+    public const DEFAULT_HERO_STAT_ALIGNMENT = 'center';
     public const DEFAULT_HERO_STYLE = 'navy-grid';
     public const DEFAULT_HERO_ALIGNMENT = 'left';
     public const DEFAULT_HERO_BUTTON_STYLE = 'icon_text';
@@ -152,6 +153,19 @@ class PublicThemeConfig
             'editorial_top_accent' => 'Editorial Top-Accent Cards (3px Top Bar)',
             'scholarly_ledger'     => 'Scholarly Metric Ledger (STM Left Accent)',
             'minimal_framed_bar'   => 'Minimal Framed Scientific Bar (Compact Circle Icons)',
+        ];
+    }
+
+    /**
+     * Hero stat card content alignment options.
+     *
+     * @return array<string, string>
+     */
+    public static function heroStatAlignments(): array
+    {
+        return [
+            'left'   => 'Left Aligned (Rata Kiri)',
+            'center' => 'Center Aligned (Rata Tengah)',
         ];
     }
 
