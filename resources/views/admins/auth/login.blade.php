@@ -114,7 +114,7 @@
                 </div>
 
                 <!-- Heading -->
-                <h1 class="text-4xl xl:text-6xl font-serif font-bold text-white leading-[1.1] mb-8">
+                <h1 class="text-xl xl:text-3xl font-serif font-bold text-white leading-[1.2] mb-6">
                     @if ($journal)
                         {{ $branding['headline'] }}
                     @else

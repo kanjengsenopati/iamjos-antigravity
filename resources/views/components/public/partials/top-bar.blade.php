@@ -17,8 +17,8 @@
     }
 @endphp
 
-{{-- Layer 1: Main Top Bar (Portal Brand, Global Dropdowns, Locale, Auth) --}}
-<div class="tf-main-bar bg-white border-b border-[#DCDCDC]">
+{{-- Layer 1: Main Top Bar (Sticky on Vertical Scroll: Portal Brand, Global Dropdowns, Locale, Auth) --}}
+<div class="tf-main-bar sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-[#DCDCDC] shadow-xs">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {{-- Left: Portal Brand & Global Dropdowns --}}
         <div class="flex items-center gap-6 min-w-0">

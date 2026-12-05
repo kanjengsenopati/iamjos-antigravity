@@ -50,17 +50,17 @@
     $showBreadcrumbBar = $showBreadcrumb && $publicTheme['show_header_breadcrumb'];
     $showLanguageSwitcher = $publicTheme['show_header_language'];
     $headerThemeClasses = match ($headerTheme) {
-        'navy'   => 'bg-[#12355b] text-white border-[#0f2d4d]',
-        'dark'   => 'bg-[#1E1E1E] text-white border-[#333333]',
+        'navy'   => 'bg-[#12355b]/95 backdrop-blur-md text-white border-[#0f2d4d]',
+        'dark'   => 'bg-[#1E1E1E]/95 backdrop-blur-md text-white border-[#333333]',
         'accent' => 'text-white border-black/15',
-        default  => 'bg-white text-[#222222] border-[#DCDCDC]',
+        default  => 'bg-white/95 backdrop-blur-md text-[#222222] border-[#DCDCDC]',
     };
     $headerInlineStyle = $headerTheme === 'accent' ? 'background-color: var(--tf-primary, #12355b);' : '';
 @endphp
 
-<div x-data="{ mobileMenuOpen: false }">
-    {{-- LAYER 1: MAIN TOP BAR (Dynamic Header Theme Style) --}}
-    <header data-header-theme="{{ $headerTheme }}" class="tf-portal-header border-b sticky top-0 z-50 transition-colors {{ $headerThemeClasses }}" @if($headerInlineStyle) style="{{ $headerInlineStyle }}" @endif>
+<div x-data="{ mobileMenuOpen: false }" class="sticky top-0 z-50">
+    {{-- LAYER 1: MAIN TOP BAR (Sticky on Vertical Scroll + Dynamic Header Theme Style) --}}
+    <header data-header-theme="{{ $headerTheme }}" class="tf-portal-header border-b shadow-xs transition-colors {{ $headerThemeClasses }}" @if($headerInlineStyle) style="{{ $headerInlineStyle }}" @endif>
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
 
             {{-- Left: Brand Logo + Primary Navigation --}}
@@ -454,51 +454,51 @@
             @endauth
         </div>
     </div>
-
-    {{-- LAYER 2: BREADCRUMB BAR (Dynamic Theme Color & Visibility) --}}
-    @if ($showBreadcrumbBar)
-        <nav aria-label="{{ __('Breadcrumb') }}" class="tf-breadcrumb-bar text-white text-xs border-b border-black/15 min-h-[38px] flex items-center" style="background-color: var(--tf-primary, #12355b);">
-            <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-2">
-                <ol class="flex flex-wrap items-center gap-1.5 leading-tight">
-                    <li>
-                        <a href="{{ route('portal.home') }}" class="text-white/90 hover:text-white hover:underline font-medium">
-                            {{ __('Home') }}
-                        </a>
-                    </li>
-
-                    @if (request()->routeIs('portal.journals'))
-                        <li aria-hidden="true" class="flex items-center text-white/75">
-                            <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
-                                <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
-                            </svg>
-                        </li>
-                        <li class="font-semibold text-white" aria-current="page">{{ __('All Journals') }}</li>
-                    @elseif (request()->routeIs('portal.search'))
-                        <li aria-hidden="true" class="flex items-center text-white/75">
-                            <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
-                                <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
-                            </svg>
-                        </li>
-                        <li class="font-semibold text-white" aria-current="page">{{ __('Search') }}</li>
-                    @elseif (request()->routeIs('portal.about'))
-                        <li aria-hidden="true" class="flex items-center text-white/75">
-                            <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
-                                <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
-                            </svg>
-                        </li>
-                        <li class="font-semibold text-white" aria-current="page">{{ __('About') }}</li>
-                    @elseif (request()->routeIs('site.page') || $resolvedPageTitle !== '')
-                        <li aria-hidden="true" class="flex items-center text-white/75">
-                            <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
-                                <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
-                            </svg>
-                        </li>
-                        <li class="font-semibold text-white truncate max-w-[260px] sm:max-w-md" aria-current="page">
-                            {{ $resolvedPageTitle !== '' ? $resolvedPageTitle : __('Page') }}
-                        </li>
-                    @endif
-                </ol>
-            </div>
-        </nav>
-    @endif
 </div>
+
+{{-- LAYER 2: BREADCRUMB BAR (Dynamic Theme Color & Visibility) --}}
+@if ($showBreadcrumbBar)
+    <nav aria-label="{{ __('Breadcrumb') }}" class="tf-breadcrumb-bar text-white text-xs border-b border-black/15 min-h-[38px] flex items-center" style="background-color: var(--tf-primary, #12355b);">
+        <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-2">
+            <ol class="flex flex-wrap items-center gap-1.5 leading-tight">
+                <li>
+                    <a href="{{ route('portal.home') }}" class="text-white/90 hover:text-white hover:underline font-medium">
+                        {{ __('Home') }}
+                    </a>
+                </li>
+
+                @if (request()->routeIs('portal.journals'))
+                    <li aria-hidden="true" class="flex items-center text-white/75">
+                        <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
+                            <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
+                        </svg>
+                    </li>
+                    <li class="font-semibold text-white" aria-current="page">{{ __('All Journals') }}</li>
+                @elseif (request()->routeIs('portal.search'))
+                    <li aria-hidden="true" class="flex items-center text-white/75">
+                        <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
+                            <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
+                        </svg>
+                    </li>
+                    <li class="font-semibold text-white" aria-current="page">{{ __('Search') }}</li>
+                @elseif (request()->routeIs('portal.about'))
+                    <li aria-hidden="true" class="flex items-center text-white/75">
+                        <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
+                            <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
+                        </svg>
+                    </li>
+                    <li class="font-semibold text-white" aria-current="page">{{ __('About') }}</li>
+                @elseif (request()->routeIs('site.page') || $resolvedPageTitle !== '')
+                    <li aria-hidden="true" class="flex items-center text-white/75">
+                        <svg class="w-2.5 h-2.5 opacity-75" viewBox="0 0 10 10" fill="currentColor">
+                            <path d="M3 1.5L7.5 5 3 8.5V1.5z" />
+                        </svg>
+                    </li>
+                    <li class="font-semibold text-white truncate max-w-[260px] sm:max-w-md" aria-current="page">
+                        {{ $resolvedPageTitle !== '' ? $resolvedPageTitle : __('Page') }}
+                    </li>
+                @endif
+            </ol>
+        </div>
+    </nav>
+@endif

@@ -26,7 +26,7 @@
         : !empty($userMenuItems);
 @endphp
 
-<header x-data="{ mobileOpen: false }" class="w-full">
+<div x-data="{ mobileOpen: false }" class="contents">
     @include('components.public.partials.top-bar', [
         'journal' => $journal,
         'settings' => $settings,
@@ -36,19 +36,21 @@
         'hasUserMenu' => $hasUserMenu,
     ])
 
-    @include('components.public.partials.breadcrumb-bar', [
-        'journal' => $journal,
-        'title' => $title,
-    ])
+    <header class="w-full">
+        @include('components.public.partials.breadcrumb-bar', [
+            'journal' => $journal,
+            'title' => $title,
+        ])
 
-    @include('components.public.partials.journal-banner', [
-        'journal' => $journal,
-        'settings' => $settings,
-    ])
+        @include('components.public.partials.journal-banner', [
+            'journal' => $journal,
+            'settings' => $settings,
+        ])
 
-    @include('components.public.partials.second-bar', [
-        'journal' => $journal,
-        'primaryMenuItems' => $primaryMenuItems,
-        'isCustomPrimaryMenu' => $isCustomPrimaryMenu,
-    ])
-</header>
+        @include('components.public.partials.second-bar', [
+            'journal' => $journal,
+            'primaryMenuItems' => $primaryMenuItems,
+            'isCustomPrimaryMenu' => $isCustomPrimaryMenu,
+        ])
+    </header>
+</div>
