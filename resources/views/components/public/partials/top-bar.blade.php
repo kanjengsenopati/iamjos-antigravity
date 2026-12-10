@@ -1,6 +1,7 @@
 @php
     $siteTitle = \App\Facades\Settings::site('site_title', config('app.name', 'IAMJOS'));
     $siteLogo = $settings['site_logo'] ?? \App\Facades\Settings::site('site_logo');
+    $journalLogo = (isset($journal) && $journal && !empty($journal->logo_path)) ? $journal->logo_path : null;
     $activeLocale = $currentLocale ?? session('app_locale', app()->getLocale());
     $isIndonesian = in_array($activeLocale, ['id', 'id_ID'], true);
 
@@ -19,9 +20,16 @@
 
 {{-- Layer 1: Main Top Bar (Sticky on Vertical Scroll: Portal Brand, Global Dropdowns, Locale, Auth) --}}
 <div class="tf-main-bar sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-[#DCDCDC] shadow-xs">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        {{-- Left: Portal Brand & Global Dropdowns --}}
-        <div class="flex items-center gap-6 min-w-0">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-[72px] flex items-center justify-between gap-4">
+        {{-- Left: Journal Logo (banner) or Portal Brand --}}
+        <div class="flex items-center min-w-0 flex-1">
+            @if($journalLogo)
+            <a href="{{ route('journal.public.home', $journal->slug) }}" class="flex items-center min-w-0" title="{{ $journal->name }}">
+                <img src="{{ Storage::disk('public')->url($journalLogo) }}"
+                     alt="{{ $journal->name }}"
+                     class="h-10 md:h-auto md:max-h-12 w-auto max-w-[200px] md:max-w-[320px] object-contain object-left">
+            </a>
+            @else
             <a href="{{ route('portal.home') }}" class="flex items-center gap-2.5 shrink-0 group">
                 @if(!empty($siteLogo))
                     <img src="{{ Storage::disk('public')->url($siteLogo) }}"
@@ -37,9 +45,13 @@
                     {{ $siteTitle }}
                 </span>
             </a>
+            @endif
+        </div>
 
+        {{-- Right: Global Dropdowns, Language Switcher, Auth, Mobile Menu Trigger (NO Cart) --}}
+        <div class="flex items-center gap-3 sm:gap-4 shrink-0">
             {{-- Desktop Dropdowns: Journals, Search, Publish --}}
-            <nav aria-label="{{ __('Portal navigation') }}" class="hidden md:flex items-center gap-5">
+            <nav aria-label="{{ __('Portal navigation') }}" class="hidden md:flex items-center gap-5 mr-2">
                 {{-- Journals Dropdown --}}
                 <div x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false" class="relative">
                     <button type="button"
@@ -147,10 +159,7 @@
                     </div>
                 </div>
             </nav>
-        </div>
 
-        {{-- Right: Language Switcher, Auth, Mobile Menu Trigger (NO Cart) --}}
-        <div class="flex items-center gap-3 sm:gap-4 shrink-0">
             {{-- Language Switcher --}}
             <div class="hidden sm:inline-flex items-center border border-[#DCDCDC] rounded-[3px] overflow-hidden text-[11px] font-bold">
                 <a href="{{ route('locale.switch', 'en') }}"
