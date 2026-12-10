@@ -20,14 +20,14 @@
 
 {{-- Layer 1: Main Top Bar (Sticky on Vertical Scroll: Portal Brand, Global Dropdowns, Locale, Auth) --}}
 <div class="tf-main-bar sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-[#DCDCDC] shadow-xs">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-[72px] flex items-center justify-between gap-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-20 flex items-center justify-between gap-4">
         {{-- Left: Journal Logo (banner) or Portal Brand --}}
         <div class="flex items-center min-w-0 flex-1">
             @if($journalLogo)
-            <a href="{{ route('journal.public.home', $journal->slug) }}" class="flex items-center min-w-0" title="{{ $journal->name }}">
+            <a href="{{ route('journal.public.home', $journal->slug) }}" class="flex items-center min-w-0 w-full" title="{{ $journal->name }}">
                 <img src="{{ Storage::disk('public')->url($journalLogo) }}"
                      alt="{{ $journal->name }}"
-                     class="h-10 md:h-auto md:max-h-12 w-auto max-w-[200px] md:max-w-[320px] object-contain object-left">
+                     class="h-12 md:h-[60px] w-auto max-w-full md:max-w-[560px] object-contain object-left">
             </a>
             @else
             <a href="{{ route('portal.home') }}" class="flex items-center gap-2.5 shrink-0 group">

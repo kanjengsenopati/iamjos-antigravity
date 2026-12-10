@@ -155,7 +155,15 @@
                         <div class="bg-gray-50/50 rounded-2xl border border-slate-150 p-6 h-fit"
                             x-data="{ logoPreview: '{{ $journal->logo_path ? Storage::disk('public')->url($journal->logo_path) : '' }}' }">
                             <h3 class="text-lg font-semibold text-gray-900 mb-1">Logo</h3>
-                            <p class="text-sm text-gray-500 mb-4">{{ $isId ? 'Unggah gambar logo untuk ditampilkan di bagian atas setiap halaman jurnal.' : 'Upload a logo image to be displayed at the top of every journal page.' }}</p>
+                            <p class="text-sm text-gray-500 mb-3">{{ $isId ? 'Unggah gambar logo untuk ditampilkan di bagian atas setiap halaman jurnal.' : 'Upload a logo image to be displayed at the top of every journal page.' }}</p>
+                            <div class="mb-4 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-slate-700 space-y-1">
+                                <p class="font-semibold text-blue-900">{{ $isId ? 'Panduan Dimensi Logo (Desktop & Mobile):' : 'Logo Dimension Guide (Desktop & Mobile):' }}</p>
+                                <ul class="list-disc pl-4 space-y-0.5 text-slate-600">
+                                    <li><span class="font-semibold text-slate-700">Desktop Banner:</span> {{ $isId ? 'Ideal 1120 × 120 px s/d 1200 × 140 px (rasio ~8:1–9:1 @2x Retina, tampil maks 560 × 60 px).' : 'Ideal 1120 × 120 px to 1200 × 140 px (~8:1–9:1 @2x Retina, rendered max 560 × 60 px).' }}</li>
+                                    <li><span class="font-semibold text-slate-700">Mobile:</span> {{ $isId ? 'Otomatis mengecil proporsional (tinggi maks 48 px, lebar mengikuti ruang tersedia). Pastikan teks penting tetap terbaca.' : 'Scales proportionally (max height 48 px, width fits available space). Keep key text legible.' }}</li>
+                                    <li><span class="font-semibold text-slate-700">{{ $isId ? 'Format & Ukuran:' : 'Format & Size:' }}</span> {{ $isId ? 'PNG (latar transparan disarankan), WebP, atau JPG — maks 2 MB.' : 'PNG (transparent background recommended), WebP, or JPG — max 2 MB.' }}</li>
+                                </ul>
+                            </div>
                             <template x-if="logoPreview">
                                 <div class="mb-4 p-4 bg-gray-50 rounded-lg border border-gray-200 inline-block">
                                     <img :src="logoPreview" alt="Logo Preview" class="max-h-20 w-auto">
