@@ -167,4 +167,88 @@ class InstallerSecurityTest extends TestCase
         $this->assertStringContainsString('pm = ondemand', $content);
         $this->assertStringContainsString('pm.max_children = 5', $content);
     }
+
+    /** @test */
+    public function installer_fix_endpoint_returns_404_when_installed_lock_file_exists()
+    {
+        File::put($this->installedLockFile, 'installed_at: ' . now());
+
+        $response = $this->postJson('/install/fix', ['target' => 'all']);
+        $response->assertStatus(404);
+    }
+
+    /** @test */
+    public function installer_fix_endpoint_rejects_arbitrary_or_invalid_target()
+    {
+        if (File::exists($this->installedLockFile)) {
+            File::delete($this->installedLockFile);
+        }
+
+        $response1 = $this->postJson('/install/fix', ['target' => 'permission:../../.env']);
+        $response1->assertStatus(422)
+            ->assertJson(['success' => false]);
+
+        $response2 = $this->postJson('/install/fix', ['target' => 'arbitrary_command']);
+        $response2->assertStatus(422)
+            ->assertJson(['success' => false]);
+    }
+
+    /** @test */
+    public function installer_fix_endpoint_handles_valid_permission_and_all_targets()
+    {
+        if (File::exists($this->installedLockFile)) {
+            File::delete($this->installedLockFile);
+        }
+
+        $response = $this->postJson('/install/fix', ['target' => 'permission:storage/app/public/']);
+        $response->assertStatus(200)
+            ->assertJsonStructure([
+                'success',
+                'message',
+                'results',
+                'failedItems',
+                'requirements' => [
+                    'permissions',
+                    'foundation' => [
+                        'storage_link',
+                        'storage_link_mode',
+                    ],
+                    'allPass',
+                    'fixableCount',
+                ],
+            ]);
+
+        $allResponse = $this->postJson('/install/fix', ['target' => 'all']);
+        $allResponse->assertStatus(200)
+            ->assertJsonPath('requirements.permissions.storage/app/public/', true);
+    }
+
+    /** @test */
+    public function storage_fallback_route_serves_public_file_safely()
+    {
+        $publicDir = storage_path('app/public/test-selfheal');
+        if (!is_dir($publicDir)) {
+            mkdir($publicDir, 0775, true);
+        }
+
+        $testFile = $publicDir . DIRECTORY_SEPARATOR . 'hello.txt';
+        file_put_contents($testFile, 'iamjos-storage-fallback-ok');
+
+        try {
+            $response = $this->get('/storage/test-selfheal/hello.txt');
+            $response->assertStatus(200);
+            $this->assertSame('iamjos-storage-fallback-ok', $response->getFile()->getContent());
+        } finally {
+            @unlink($testFile);
+            @rmdir($publicDir);
+        }
+    }
+
+    /** @test */
+    public function storage_fallback_route_blocks_path_traversal_and_hidden_files()
+    {
+        $this->get('/storage/../.env')->assertStatus(404);
+        $this->get('/storage/../../.env')->assertStatus(404);
+        $this->get('/storage/.gitignore')->assertStatus(404);
+    }
 }

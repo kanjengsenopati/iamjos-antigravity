@@ -57,6 +57,17 @@ class AppServiceProvider extends ServiceProvider
 
         \Carbon\Carbon::setLocale('id');
 
+        // ─── Storage Route Fallback (kompatibel dengan Laravel 12 storage.local) ───
+        // Didaftarkan setelah seluruh provider boot agar melayani file publik di
+        // storage/app/public/{path} ketika symlink public/storage tidak tersedia,
+        // sekaligus tetap mempertahankan signed temporary URL untuk disk 'local'.
+        $this->app->booted(function () {
+            \Illuminate\Support\Facades\Route::get(
+                '/storage/{path}',
+                [\App\Http\Controllers\Public\StorageFallbackController::class, 'serve']
+            )->where('path', '.*')->name('storage.local');
+        });
+
         /**
          * Directive @journalRole
          * Cara pakai: @journalRole('Editor|Manager', $journal->id) ... @endJournalRole

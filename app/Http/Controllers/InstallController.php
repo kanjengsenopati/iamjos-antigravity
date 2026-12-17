@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\File;
 use App\Models\User;
+use App\Services\InstallerSelfHealService;
 
 class InstallController extends Controller
 {
@@ -18,7 +19,7 @@ class InstallController extends Controller
      * Verifikasi lengkap semua dependency, ekstensi PHP, permission,
      * environment, dan konfigurasi server sebelum instalasi dimulai.
      */
-    public function index()
+    public function index(InstallerSelfHealService $selfHeal)
     {
         // ──────────────────────────────────────────────
         // Phase 1: Auto-Fix — Resolve common first-time
@@ -28,58 +29,150 @@ class InstallController extends Controller
 
         // Auto-fix: Copy .env.example → .env if missing
         if (!file_exists(base_path('.env')) && file_exists(base_path('.env.example'))) {
-            if (is_writable(base_path())) {
-                @copy(base_path('.env.example'), base_path('.env'));
+            $res = $selfHeal->fixEnvFile();
+            if ($res['fixed'] && $res['method'] !== 'already_ok') {
                 $autoFixed = true;
             }
         }
 
         // Auto-fix: Generate APP_KEY if empty
-        if (file_exists(base_path('.env')) && is_writable(base_path('.env'))) {
-            $envContent = file_get_contents(base_path('.env'));
+        if (file_exists(base_path('.env'))) {
+            $envContent = @file_get_contents(base_path('.env')) ?: '';
             $keyMissing = !preg_match('/^APP_KEY=base64:.+/m', $envContent);
             if ($keyMissing) {
-                try {
-                    Artisan::call('key:generate', ['--force' => true]);
+                $res = $selfHeal->fixAppKey();
+                if ($res['fixed'] && $res['method'] !== 'already_ok') {
                     $autoFixed = true;
-                } catch (\Exception $e) {
-                    // Silently continue — check below will report the issue
                 }
             }
         }
 
-        // Auto-fix: Create storage symlink if missing
-        if (!file_exists(public_path('storage'))) {
-            try {
-                Artisan::call('storage:link');
-                if (file_exists(public_path('storage'))) {
-                    $autoFixed = true;
-                }
-            } catch (\Exception $e) {
-                // Continue
+        // Auto-fix: Ensure required storage/cache directories exist & writable
+        foreach ($this->getPermissionPaths() as $key => $path) {
+            if ($key === '.env') {
+                continue;
             }
-
-            // Fallback on Windows if Artisan storage:link failed or symlink privilege is not held
-            if (!file_exists(public_path('storage')) && PHP_OS_FAMILY === 'Windows') {
-                $target = storage_path('app/public');
-                $link = public_path('storage');
-                @exec("mklink /J \"{$link}\" \"{$target}\"");
-                if (file_exists(public_path('storage'))) {
+            if (!$this->checkPathWritable($path) || !file_exists($path)) {
+                $res = $selfHeal->fixPermission($key, $path);
+                if ($res['fixed'] && $res['method'] !== 'already_ok') {
                     $autoFixed = true;
                 }
+            }
+        }
+
+        // Auto-fix: Create storage symlink if missing (PHP symlink / OS shell)
+        if (!file_exists(public_path('storage'))) {
+            $res = $selfHeal->fixStorageLink();
+            if ($res['fixed'] && ($res['mode'] ?? null) === 'symlink' && $res['method'] !== 'already_ok') {
+                $autoFixed = true;
             }
         }
 
         // Redirect after auto-fix so environment reloads on next boot
         if ($autoFixed) {
             return redirect()->route('install.index')
-                ->with('info', 'Environment telah dikonfigurasi secara otomatis. Memverifikasi persyaratan...');
+                ->with('info', 'Environment & direktori sistem telah dikonfigurasi secara otomatis. Memverifikasi persyaratan...');
         }
 
         // ──────────────────────────────────────────────
-        // Phase 2: Comprehensive Requirement Checks
+        // Phase 2 & 3: Comprehensive Requirement Checks
         // ──────────────────────────────────────────────
+        $requirements = $this->buildRequirements($selfHeal);
 
+        return view('install.step1', compact('requirements'));
+    }
+
+    /**
+     * One-Click Self-Healing Endpoint (AJAX POST /install/fix)
+     *
+     * Memperbaiki permission direktori, Storage Symlink, .env, atau APP_KEY
+     * langsung dari UI installer tanpa perlu akses terminal/panel server.
+     */
+    public function fix(Request $request, InstallerSelfHealService $selfHeal)
+    {
+        $target = (string) $request->input('target', '');
+        $permissionPaths = $this->getPermissionPaths();
+
+        $allowedTargets = array_merge(
+            ['all', 'env', 'app_key', 'storage_link'],
+            array_map(fn ($key) => 'permission:' . $key, array_keys($permissionPaths))
+        );
+
+        if (!in_array($target, $allowedTargets, true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Target perbaikan tidak valid.',
+            ], 422);
+        }
+
+        $results = [];
+
+        if ($target === 'all') {
+            $results = $selfHeal->fixAll($permissionPaths);
+        } elseif ($target === 'env') {
+            $results[] = $selfHeal->fixEnvFile();
+        } elseif ($target === 'app_key') {
+            $results[] = $selfHeal->fixAppKey();
+        } elseif ($target === 'storage_link') {
+            $results[] = $selfHeal->fixStorageLink();
+        } elseif (str_starts_with($target, 'permission:')) {
+            $permKey = substr($target, strlen('permission:'));
+            $results[] = $selfHeal->fixPermission($permKey, $permissionPaths[$permKey]);
+        }
+
+        $requirements = $this->buildRequirements($selfHeal);
+
+        $fixedCount = count(array_filter($results, fn ($r) => !empty($r['fixed'])));
+        $failedItems = array_values(array_filter($results, fn ($r) => empty($r['fixed'])));
+        $allSucceeded = count($failedItems) === 0;
+
+        if (count($results) === 0) {
+            $summaryMessage = 'Semua item yang dapat diperbaiki sudah dalam kondisi baik.';
+        } elseif ($allSucceeded) {
+            $summaryMessage = count($results) === 1
+                ? $results[0]['message']
+                : "Berhasil memperbaiki {$fixedCount} item secara otomatis!";
+        } else {
+            $summaryMessage = count($results) === 1
+                ? $failedItems[0]['message']
+                : "{$fixedCount} item berhasil diperbaiki, namun " . count($failedItems) . ' item memerlukan izin server manual.';
+        }
+
+        return response()->json([
+            'success'      => $allSucceeded,
+            'message'      => $summaryMessage,
+            'results'      => $results,
+            'failedItems'  => $failedItems,
+            'requirements' => $requirements,
+        ]);
+    }
+
+    /**
+     * Whitelist path file & direktori yang dicek dan dapat diperbaiki oleh installer.
+     *
+     * @return array<string, string>
+     */
+    private function getPermissionPaths(): array
+    {
+        return [
+            '.env'                        => base_path('.env'),
+            'storage/'                    => storage_path(),
+            'storage/app/'                => storage_path('app'),
+            'storage/app/public/'         => storage_path('app/public'),
+            'storage/app/private/'        => storage_path('app/private'),
+            'storage/framework/views/'    => storage_path('framework/views'),
+            'storage/framework/cache/'    => storage_path('framework/cache'),
+            'storage/framework/sessions/' => storage_path('framework/sessions'),
+            'storage/logs/'               => storage_path('logs'),
+            'bootstrap/cache/'            => base_path('bootstrap/cache'),
+        ];
+    }
+
+    /**
+     * Kumpulkan seluruh hasil pemeriksaan Pre-Flight Step 1.
+     */
+    private function buildRequirements(InstallerSelfHealService $selfHeal): array
+    {
         // 2A. PHP Version (Laravel 12 requires ^8.2)
         $phpVersion = [
             'required' => '8.2.0',
@@ -120,18 +213,10 @@ class InstallController extends Controller
         $anyDatabaseDriver = collect($databaseDrivers)->contains('loaded', true);
 
         // 2E. File & Directory Permissions (comprehensive)
-        $permissions = [
-            '.env'                        => $this->checkPathWritable(base_path('.env')),
-            'storage/'                    => $this->checkPathWritable(storage_path()),
-            'storage/app/'                => $this->checkPathWritable(storage_path('app')),
-            'storage/app/public/'         => $this->checkPathWritable(storage_path('app/public')),
-            'storage/app/private/'        => $this->checkPathWritable(storage_path('app/private')),
-            'storage/framework/views/'    => $this->checkPathWritable(storage_path('framework/views')),
-            'storage/framework/cache/'    => $this->checkPathWritable(storage_path('framework/cache')),
-            'storage/framework/sessions/' => $this->checkPathWritable(storage_path('framework/sessions')),
-            'storage/logs/'               => $this->checkPathWritable(storage_path('logs')),
-            'bootstrap/cache/'            => $this->checkPathWritable(base_path('bootstrap/cache')),
-        ];
+        $permissions = [];
+        foreach ($this->getPermissionPaths() as $label => $path) {
+            $permissions[$label] = $this->checkPathWritable($path);
+        }
 
         // 2F. Application Foundation
         $envFileExists = file_exists(base_path('.env'));
@@ -139,19 +224,22 @@ class InstallController extends Controller
         // Read .env directly to verify APP_KEY (in-memory config may be stale)
         $appKeySet = false;
         if ($envFileExists) {
-            $envRaw = file_get_contents(base_path('.env'));
+            $envRaw = @file_get_contents(base_path('.env')) ?: '';
             $appKeySet = (bool) preg_match('/^APP_KEY=base64:.+/m', $envRaw);
         }
         if (!$appKeySet) {
             $appKeySet = !empty(config('app.key'));
         }
 
+        $storageLinkMode = $selfHeal->getStorageLinkStatus();
+
         $foundation = [
             'vendor_exists'      => is_dir(base_path('vendor')) && file_exists(base_path('vendor/autoload.php')),
             'env_exists'         => $envFileExists,
             'env_example_exists' => file_exists(base_path('.env.example')),
             'app_key_set'        => $appKeySet,
-            'storage_link'       => file_exists(public_path('storage')),
+            'storage_link'       => $storageLinkMode !== 'none',
+            'storage_link_mode'  => $storageLinkMode, // 'symlink' | 'fallback' | 'none'
         ];
 
         // 2G. Frontend Build Assets (non-blocking, informational)
@@ -168,11 +256,11 @@ class InstallController extends Controller
         ];
 
         // 2I. Optional: Critical PHP Functions (often disabled on shared hosting)
-        $disabledFunctions = array_filter(array_map('trim', explode(',', ini_get('disable_functions') ?: '')));
+        $disabledFunctions = $selfHeal->getDisabledFunctions();
         $criticalFunctions = [
-            'proc_open' => ['disabled' => in_array('proc_open', $disabledFunctions), 'purpose' => 'Artisan commands & proses eksternal'],
-            'symlink'   => ['disabled' => in_array('symlink', $disabledFunctions),   'purpose' => 'Storage link (symlink)'],
-            'putenv'    => ['disabled' => in_array('putenv', $disabledFunctions),    'purpose' => 'Konfigurasi environment runtime'],
+            'proc_open' => ['disabled' => in_array('proc_open', $disabledFunctions, true), 'purpose' => 'Artisan commands & proses eksternal'],
+            'symlink'   => ['disabled' => in_array('symlink', $disabledFunctions, true),   'purpose' => 'Storage link (symlink)'],
+            'putenv'    => ['disabled' => in_array('putenv', $disabledFunctions, true),    'purpose' => 'Konfigurasi environment runtime'],
         ];
 
         // ──────────────────────────────────────────────
@@ -182,33 +270,33 @@ class InstallController extends Controller
         // ──────────────────────────────────────────────
         $allRequiredPass = true;
 
-        // PHP version must pass
         if (!$phpVersion['pass']) $allRequiredPass = false;
 
-        // All required extensions must be loaded
         foreach ($extensions as $ext) {
             if (!$ext['loaded']) $allRequiredPass = false;
         }
 
-        // Image driver must be available
         if (!$imageDriver['pass']) $allRequiredPass = false;
-
-        // At least one database driver
         if (!$anyDatabaseDriver) $allRequiredPass = false;
 
-        // All permissions must pass
         foreach ($permissions as $writable) {
             if (!$writable) $allRequiredPass = false;
         }
 
-        // Foundation must all pass
         if (!$foundation['vendor_exists']) $allRequiredPass = false;
         if (!$foundation['env_exists']) $allRequiredPass = false;
         if (!$foundation['app_key_set']) $allRequiredPass = false;
 
-        // ──────────────────────────────────────────────
+        // Hitung item yang dapat diperbaiki dari UI (untuk banner "Perbaiki Semua")
+        $fixableCount = 0;
+        foreach ($permissions as $writable) {
+            if (!$writable) $fixableCount++;
+        }
+        if (!$foundation['env_exists'] && $foundation['env_example_exists']) $fixableCount++;
+        if (!$foundation['app_key_set']) $fixableCount++;
+        if ($foundation['storage_link_mode'] === 'none') $fixableCount++;
 
-        $requirements = [
+        return [
             'php'               => $phpVersion,
             'extensions'        => $extensions,
             'imageDriver'       => $imageDriver,
@@ -220,9 +308,8 @@ class InstallController extends Controller
             'optionalBinaries'  => $optionalBinaries,
             'criticalFunctions' => $criticalFunctions,
             'allPass'           => $allRequiredPass,
+            'fixableCount'      => $fixableCount,
         ];
-
-        return view('install.step1', compact('requirements'));
     }
 
     /**

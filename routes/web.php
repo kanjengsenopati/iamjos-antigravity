@@ -119,6 +119,7 @@ $registerAllRoutes = function ($prefix = '') {
         // 1. INSTALLER WIZARD
         Route::prefix('install')->name('install.')->middleware(['web', 'check_installed'])->group(function () {
             Route::get('/', [InstallController::class, 'index'])->name('index');
+            Route::post('/fix', [InstallController::class, 'fix'])->name('fix');
             Route::get('/step-2', [InstallController::class, 'step2'])->name('step2');
             Route::post('/test-database', [InstallController::class, 'testDatabase'])->name('test-database');
             Route::get('/step-3', [InstallController::class, 'step3'])->name('step3');
