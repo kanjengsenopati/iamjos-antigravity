@@ -29,8 +29,18 @@ class PublicationObserver
     public function updated(Publication $publication): void
     {
         // Re-deposit to Crossref if status changed OR if key metadata changed in a published article
-        if ($publication->wasChanged('status') || 
-            ($publication->isPublished() && $publication->wasChanged(['references', 'title', 'abstract', 'keywords', 'doi', 'pages']))) {
+        $metadataFields = [
+            'references', 'title', 'subtitle', 'abstract', 'keywords',
+            'doi', 'pages', 'funding_info', 'license_url', 'issue_id', 'date_published',
+        ];
+        $statusChanged = $publication->wasChanged('status');
+        $metadataChanged = $publication->isPublished() && $publication->wasChanged($metadataFields);
+
+        if ($statusChanged || $metadataChanged) {
+            // If article was already deposited/active and key metadata changed, mark as needs_sync (OJS 3.4 style)
+            if ($metadataChanged && !$statusChanged && !empty($publication->doi) && in_array($publication->doi_status, ['submitted', 'active', 'marked'])) {
+                $publication->updateQuietly(['doi_status' => 'needs_sync']);
+            }
             $this->checkCrossrefDeposit($publication);
         }
 
@@ -79,8 +89,8 @@ class PublicationObserver
             return;
         }
 
-        // Idempotency guard: jangan deposit ulang jika sudah submitted/active
-        // Identik OJS yang cek status sebelum deposit
+        // Idempotency guard: jangan deposit ulang jika sudah submitted/active/marked
+        // (Status 'needs_sync', 'not_deposited', 'failed', atau null diizinkan untuk deposit)
         if (in_array($publication->doi_status, ['submitted', 'active', 'marked'])) {
             return;
         }
@@ -90,7 +100,7 @@ class PublicationObserver
             return;
         }
 
-        $journal = $publication->submission->journal;
+        $journal = $publication->submission?->journal;
         if ($journal && $journal->getSetting('crossref_automatic_deposit')) {
             DepositCrossrefJob::dispatch([$publication->submission_id], $journal);
         }

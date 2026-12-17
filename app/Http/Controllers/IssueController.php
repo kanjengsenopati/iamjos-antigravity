@@ -143,6 +143,7 @@ class IssueController extends Controller
             'show_title' => 'nullable|boolean',
             'description' => 'nullable|string',
             'url_path' => ['nullable', 'string', 'alpha_dash', \Illuminate\Validation\Rule::unique('issues', 'url_path')->where('journal_id', $journal->id)],
+            'doi_suffix' => 'nullable|string|max:255|regex:/^[a-zA-Z0-9._-]+$/',
             'cover' => 'nullable|image|max:2048', // 2MB max
         ]);
 
@@ -171,6 +172,7 @@ class IssueController extends Controller
             'show_title' => $request->boolean('show_title', false),
             'description' => $validated['description'] ?? null,
             'url_path' => $validated['url_path'] ?? null,
+            'doi_suffix' => $validated['doi_suffix'] ?? null,
             'is_published' => false,
         ];
 
@@ -323,17 +325,33 @@ class IssueController extends Controller
         $journal = $this->getJournal();
         if ($issue->journal_id !== $journal->id) abort(404);
 
-        if (!$journal->doi_prefix) {
-            return back()->with('error', 'DOI prefix is not configured for this journal.')->with('activeTab', 'identifiers');
+        if (!$journal->doi_enabled || !$journal->doi_prefix || !in_array('issues', $journal->doi_objects ?? [])) {
+            return back()->with('error', 'DOI for issues is not enabled or DOI prefix is not configured for this journal.')->with('activeTab', 'identifiers');
         }
 
-        $suffix = $issue->doi_suffix ?: "{$journal->slug}.v{$issue->volume}i{$issue->number}";
-        $doi = "{$journal->doi_prefix}/{$suffix}";
+        if (!empty($issue->doi_suffix)) {
+            $suffix = trim($issue->doi_suffix);
+            $doi = "{$journal->doi_prefix}/{$suffix}";
+        } else {
+            $doi = \App\Services\DoiService::generateForIssue($issue, $journal);
+            if (!$doi) {
+                return back()->with('error', 'Unable to generate DOI for this issue.')->with('activeTab', 'identifiers');
+            }
+            $prefix = $journal->doi_prefix . '/';
+            $suffix = str_starts_with($doi, $prefix) ? substr($doi, strlen($prefix)) : null;
+        }
 
-        $issue->update([
-            'doi' => $doi,
-            'doi_suffix' => $suffix
-        ]);
+        try {
+            $issue->update([
+                'doi' => $doi,
+                'doi_suffix' => $suffix,
+            ]);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ($e->getCode() === '23505' || str_contains($e->getMessage(), 'issues_doi_unique') || str_contains($e->getMessage(), 'UNIQUE constraint failed')) {
+                return back()->with('error', 'This DOI is already assigned to another issue. Please use a unique DOI suffix.')->with('activeTab', 'identifiers');
+            }
+            throw $e;
+        }
 
         return back()->with('success', 'DOI assigned successfully.')->with('activeTab', 'identifiers');
     }
@@ -348,7 +366,9 @@ class IssueController extends Controller
 
         $issue->update([
             'doi' => null,
-            'doi_suffix' => null
+            'doi_suffix' => null,
+            'doi_status' => null,
+            'crossref_batch_id' => null,
         ]);
 
         return back()->with('success', 'DOI cleared successfully.')->with('activeTab', 'identifiers');
@@ -399,6 +419,16 @@ class IssueController extends Controller
                 throw $e;
             }
 
+            // OJS-style Crossref Auto-Deposit for Published Issue
+            if (
+                !empty($issue->doi)
+                && !in_array($issue->doi_status, ['submitted', 'active', 'marked'])
+                && $journal->getSetting('crossref_automatic_deposit')
+                && (!\App\Http\Middleware\StagingEnvironmentShield::isStaging() || env('STAGING_ALLOW_CROSSREF_DEPOSIT', false))
+            ) {
+                \App\Jobs\DepositCrossrefJob::dispatch([$issue->id], $journal, 'issue');
+            }
+
             // Publish only scheduled publications in this issue (OJS 3.x standard:
             // never auto-publish unscheduled queued draft versions such as v2 drafts).
             $now = now();
@@ -409,10 +439,23 @@ class IssueController extends Controller
             $publishedSubmissionIds = [];
             foreach ($scheduledPublications as $pub) {
                 $statusChanged = ($pub->status !== \App\Models\Publication::STATUS_PUBLISHED);
-                $pub->update([
+                $pubUpdate = [
                     'status' => \App\Models\Publication::STATUS_PUBLISHED,
                     'date_published' => $pub->date_published ?? $now,
-                ]);
+                ];
+
+                // Auto-assign Article DOI on publish if journal has article DOIs enabled
+                if (empty($pub->doi) && $journal->doi_enabled && in_array('articles', $journal->doi_objects ?? [])) {
+                    $generatedPubDoi = \App\Services\DoiService::generateForPublication($pub, $journal);
+                    if ($generatedPubDoi) {
+                        $pubUpdate['doi'] = $generatedPubDoi;
+                        if ($journal->doi_prefix && str_starts_with($generatedPubDoi, $journal->doi_prefix . '/')) {
+                            $pubUpdate['doi_suffix'] = substr($generatedPubDoi, strlen($journal->doi_prefix) + 1);
+                        }
+                    }
+                }
+
+                $pub->update($pubUpdate);
                 $publishedSubmissionIds[] = $pub->submission_id;
 
                 if (!$statusChanged && !empty(trim($pub->references ?? ''))) {

@@ -137,7 +137,9 @@
                                     <label for="password" class="block mb-2 text-sm font-bold text-gray-700">{{ $isId ? 'Kata Sandi' : 'Password' }}</label>
                                     <div class="relative">
                                         <input type="password" id="password" name="password"
-                                            value="{{ old('password', $journal->getSetting('crossref_password') ? '********' : '') }}"
+                                            value=""
+                                            autocomplete="new-password"
+                                            placeholder="{{ $journal->getSetting('crossref_password') ? ($isId ? 'Kata sandi tersimpan (kosongkan jika tidak mengubah)' : 'Password saved (leave blank to keep current)') : '' }}"
                                             class="border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 pr-10">
                                         <button type="button" onclick="togglePassword()" class="absolute inset-y-0 right-0 pr-3 flex items-center text-sm leading-5">
                                             {{-- Eye icon (visible when password is hidden) --}}
@@ -221,6 +223,10 @@
                         class="{{ $status == 'not_deposited' ? 'font-bold text-black bg-slate-100 px-2 py-1 rounded' : 'text-blue-600 hover:underline px-2 py-1' }}">{{ $isId ? 'Belum Didepositkan' : 'Not Deposited' }}</a>
                     <span class="text-slate-300">|</span>
 
+                    <a href="?status=needs_sync&tab={{ $tab }}"
+                        class="{{ $status == 'needs_sync' ? 'font-bold text-black bg-slate-100 px-2 py-1 rounded' : 'text-blue-600 hover:underline px-2 py-1' }}">{{ $isId ? 'Perlu Sinkronisasi' : 'Needs Sync' }}</a>
+                    <span class="text-slate-300">|</span>
+
                     <a href="?status=marked&tab={{ $tab }}"
                         class="{{ $status == 'marked' ? 'font-bold text-black bg-slate-100 px-2 py-1 rounded' : 'text-blue-600 hover:underline px-2 py-1' }}">{{ $isId ? 'Ditandai Aktif' : 'Marked Active' }}</a>
                     <span class="text-slate-300">|</span>
@@ -238,10 +244,11 @@
                 </div>
 
                 @php
-                    $hasDepositorInfo = $journal->getSetting('crossref_depositor_name') && $journal->getSetting('crossref_depositor_email') && $journal->getSetting('crossref_username');
+                    $hasDepositorInfo = $journal->getSetting('crossref_depositor_name') && $journal->getSetting('crossref_depositor_email');
+                    $hasDepositCredentials = $hasDepositorInfo && $journal->getSetting('crossref_username') && $journal->getSetting('crossref_password');
                 @endphp
 
-                @if(!$hasDepositorInfo)
+                @if(!$hasDepositCredentials)
                     <div class="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded-r-lg shadow-sm">
                         <div class="flex items-start">
                             <div class="flex-shrink-0">
@@ -253,9 +260,9 @@
                                 <h3 class="text-sm font-medium text-red-800">{{ $isId ? 'Pengaturan Crossref Belum Lengkap' : 'Incomplete Crossref Settings' }}</h3>
                                 <div class="mt-2 text-sm text-red-700">
                                     <p>
-                                        {{ $isId ? 'Anda harus mengonfigurasi Nama Pendaftar, Surel Pendaftar, dan Nama Pengguna Crossref di tab ' : 'You must configure your Depositor Name, Depositor Email, and Crossref Username in the ' }}
+                                        {{ $isId ? 'Anda harus mengonfigurasi Nama Pendaftar, Surel Pendaftar, Nama Pengguna, dan Kata Sandi Crossref di tab ' : 'You must configure your Depositor Name, Depositor Email, Crossref Username, and Password in the ' }}
                                         <a href="?tab=settings" class="font-bold underline hover:text-red-900">{{ $isId ? 'Pengaturan' : 'Settings tab' }}</a>
-                                        {{ $isId ? ' sebelum dapat mengekspor atau mendepositkan.' : ' before you can export or deposit.' }}
+                                        {{ $isId ? ' sebelum dapat mendepositkan DOI secara otomatis atau manual.' : ' before you can deposit DOIs.' }}
                                     </p>
                                 </div>
                             </div>
@@ -297,10 +304,22 @@
                                         $errorMsg = 'Unknown Error';
                                         
                                         if ($doiStatus == 'failed') {
-                                            $errorLog = $tab == 'issues' 
-                                                ? \App\Models\CrossrefLog::where('crossref_batch_id', $item->crossref_batch_id)->latest()->first()
-                                                : $item->currentPublication->crossrefLogs()->latest()->first();
-                                            if ($errorLog) $errorMsg = htmlspecialchars(addslashes($errorLog->message));
+                                            if ($tab == 'issues') {
+                                                $errorLog = !empty($item->crossref_batch_id)
+                                                    ? \App\Models\CrossrefLog::where('journal_id', $journal->id)
+                                                        ->where('crossref_batch_id', $item->crossref_batch_id)
+                                                        ->where('status', 'Failed')
+                                                        ->latest()
+                                                        ->first()
+                                                    : null;
+                                            } else {
+                                                $errorLog = $item->relationLoaded('crossrefLogs')
+                                                    ? $item->crossrefLogs->firstWhere('status', 'Failed')
+                                                    : $item->currentPublication?->crossrefLogs()->where('status', 'Failed')->latest()->first();
+                                            }
+                                            if ($errorLog) {
+                                                $errorMsg = (string) $errorLog->message;
+                                            }
                                         }
                                     @endphp
                                     <tr class="hover:bg-gray-50 transition">
@@ -351,7 +370,7 @@
                                                 @endif
                                             </td>
                                             <td class="p-4 text-gray-600">
-                                                {{ $item->authors->first()->last_name ?? $item->authors->first()->first_name ?? '-' }}
+                                                {{ $item->authors->first()?->last_name ?? $item->authors->first()?->first_name ?? '-' }}
                                                 @if ($item->authors->count() > 1) et al. @endif
                                             </td>
                                             <td class="p-4 text-gray-600">
@@ -372,13 +391,17 @@
                                                 <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800 mb-1">
                                                     {{ $isId ? 'Gagal' : 'Failed' }}
                                                 </span><br>
-                                                <button type="button" @click="errorText = '{{ $errorMsg }}'; errorModalOpen = true" class="text-[11px] font-semibold text-red-600 hover:text-red-800 underline flex items-center gap-1">
+                                                <button type="button" data-error-msg="{{ $errorMsg }}" @click="errorText = $el.dataset.errorMsg; errorModalOpen = true" class="text-[11px] font-semibold text-red-600 hover:text-red-800 underline flex items-center gap-1">
                                                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                                     View Error
                                                 </button>
                                             @elseif ($doiStatus == 'marked')
                                                 <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-800">
                                                     {{ $isId ? 'Ditandai Aktif' : 'Marked Active' }}
+                                                </span>
+                                            @elseif ($doiStatus == 'needs_sync')
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">
+                                                    {{ $isId ? 'Perlu Sinkronisasi' : 'Needs Sync' }}
                                                 </span>
                                             @else
                                                 <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
@@ -409,8 +432,8 @@
                             <button type="submit" 
                                 name="action" value="deposit"
                                 formaction="{{ route('journal.settings.tools.crossref.deposit', $journal->slug) }}"
-                                @if(!$hasDepositorInfo) disabled @endif
-                                class="{{ !$hasDepositorInfo ? 'bg-gray-200 text-gray-400 cursor-not-allowed border-gray-300' : 'bg-green-600 hover:bg-green-700 text-white border-green-600 cursor-pointer' }} font-medium py-2 px-4 rounded-xl border transition text-sm">
+                                @if(!$hasDepositCredentials) disabled @endif
+                                class="{{ !$hasDepositCredentials ? 'bg-gray-200 text-gray-400 cursor-not-allowed border-gray-300' : 'bg-green-600 hover:bg-green-700 text-white border-green-600 cursor-pointer' }} font-medium py-2 px-4 rounded-xl border transition text-sm">
                                 Deposit
                             </button>
 

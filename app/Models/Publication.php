@@ -128,6 +128,14 @@ class Publication extends Model
             ->orderBy('seq');
     }
 
+    /**
+     * Get Crossref deposit logs associated with this publication's submission.
+     */
+    public function crossrefLogs(): HasMany
+    {
+        return $this->hasMany(CrossrefLog::class, 'submission_id', 'submission_id');
+    }
+
     // =====================================================
     // SCOPES
     // =====================================================

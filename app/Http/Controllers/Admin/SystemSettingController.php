@@ -20,6 +20,12 @@ class SystemSettingController extends Controller
 
     public function update(Request $request)
     {
+        $request->validate([
+            'crossref_deposit_url_live' => ['nullable', 'url:https'],
+            'crossref_deposit_url_test' => ['nullable', 'url:https'],
+            'crossref_api_base_url' => ['nullable', 'url:https'],
+        ]);
+
         $data = $request->except(['_token', '_method']);
 
         foreach ($data as $key => $value) {

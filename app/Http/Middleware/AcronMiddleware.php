@@ -199,15 +199,20 @@ class AcronMiddleware
         }
 
         try {
-            Cache::put('acron_crossref_check_lock', true, self::STATUS_CHECK_INTERVAL);
+            if (\App\Http\Middleware\StagingEnvironmentShield::isStaging() && !env('STAGING_ALLOW_CROSSREF_DEPOSIT', false)) {
+                return;
+            }
 
             if (function_exists('fastcgi_finish_request')) {
                 fastcgi_finish_request();
             }
 
+            Artisan::call('crossref:deposit-pending');
             Artisan::call('crossref:check-status');
 
-            Log::channel('single')->info('[Acron] crossref:check-status executed successfully.');
+            Cache::put('acron_crossref_check_lock', true, self::STATUS_CHECK_INTERVAL);
+
+            Log::channel('single')->info('[Acron] crossref:deposit-pending & crossref:check-status executed successfully.');
         } catch (\Exception $e) {
             Log::channel('single')->error('[Acron] Crossref check failed: ' . $e->getMessage());
         } finally {

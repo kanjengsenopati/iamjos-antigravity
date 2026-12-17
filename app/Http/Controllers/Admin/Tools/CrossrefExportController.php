@@ -21,7 +21,9 @@ class CrossrefExportController extends Controller
         $tab = $request->input('tab', 'settings');
 
         // 2. Base Query & Filter
-        if ($tab === 'issues') {
+        if ($tab === 'settings') {
+            $items = collect();
+        } elseif ($tab === 'issues') {
             $query = \App\Models\Issue::where('journal_id', $journal->id)
                 ->where('is_published', true);
 
@@ -29,7 +31,7 @@ class CrossrefExportController extends Controller
                 $query->where(function ($q) {
                     $q->where('doi_status', 'not_deposited')->orWhereNull('doi_status');
                 });
-            } elseif (in_array($status, ['active', 'failed', 'submitted', 'marked'])) {
+            } elseif (in_array($status, ['active', 'failed', 'submitted', 'marked', 'needs_sync'])) {
                 $query->where('doi_status', $status);
             }
 
@@ -37,13 +39,15 @@ class CrossrefExportController extends Controller
         } else {
             $query = Submission::where('journal_id', $journal->id)
                 ->where('status', Submission::STATUS_PUBLISHED)
-                ->with(['authors', 'issue', 'currentPublication']);
+                ->with(['authors', 'issue', 'currentPublication', 'crossrefLogs']);
 
             if ($status == 'not_deposited') {
                 $query->whereHas('currentPublication', function ($q) {
-                    $q->where('doi_status', 'not_deposited')->orWhereNull('doi_status');
+                    $q->where(function ($subQ) {
+                        $subQ->where('doi_status', 'not_deposited')->orWhereNull('doi_status');
+                    });
                 });
-            } elseif (in_array($status, ['active', 'failed', 'submitted', 'marked'])) {
+            } elseif (in_array($status, ['active', 'failed', 'submitted', 'marked', 'needs_sync'])) {
                 $query->whereHas('currentPublication', function ($q) use ($status) {
                     $q->where('doi_status', $status);
                 });
@@ -74,8 +78,8 @@ class CrossrefExportController extends Controller
         $journal->setSetting('crossref_depositor_email', $validated['depositor_email']);
         $journal->setSetting('crossref_username', $validated['username']);
         
-        if (!empty($validated['password'])) {
-             $journal->setSetting('crossref_password', encrypt($validated['password']));
+        if (!empty($validated['password']) && $validated['password'] !== '********') {
+            $journal->setSetting('crossref_password', encrypt($validated['password']));
         }
 
         $journal->setSetting('crossref_automatic_deposit', $request->boolean('automatic_deposit'));
@@ -90,62 +94,88 @@ class CrossrefExportController extends Controller
     public function markActive(Request $request)
     {
         $journal = current_journal();
-        $ids = $request->input('submission_ids', []);
-        $type = $request->input('type', 'article');
+        $validated = $request->validate([
+            'submission_ids' => 'required|array|min:1',
+            'submission_ids.*' => 'uuid',
+            'type' => 'nullable|in:article,issue',
+        ]);
+        $ids = $validated['submission_ids'];
+        $type = $validated['type'] ?? 'article';
 
-        if (empty($ids)) {
-            return back()->with('error', 'Please select at least one item to mark as active.');
-        }
+        $updatedCount = 0;
 
         if ($type === 'issue') {
-            $issues = \App\Models\Issue::where('journal_id', $journal->id)->whereIn('id', $ids)->get();
+            $issues = \App\Models\Issue::where('journal_id', $journal->id)
+                ->whereIn('id', $ids)
+                ->whereNotNull('doi')
+                ->where('doi', '!=', '')
+                ->get();
             foreach ($issues as $issue) {
                 $issue->doi_status = 'marked';
                 $issue->save();
+                $updatedCount++;
             }
         } else {
             $submissions = \App\Models\Submission::where('journal_id', $journal->id)
                 ->whereIn('id', $ids)->with(['currentPublication'])->get();
             foreach ($submissions as $submission) {
                 $pub = $submission->currentPublication;
-                if ($pub) {
+                if ($pub && !empty($pub->doi)) {
                     $pub->doi_status = 'marked';
                     $pub->save();
+                    $updatedCount++;
                 }
             }
+        }
+
+        if ($updatedCount === 0) {
+            return back()->with('error', 'None of the selected items have a valid DOI to mark as active.');
         }
 
         return back()->with('success', 'DOI status marked as active successfully.');
     }
 
     // 2. XML Export Logic
-    public function export(Request $request)
+    public function export(Request $request, \App\Services\CrossrefDepositService $service)
     {
         $journal = current_journal();
-        $ids = $request->input('submission_ids', []);
-        $type = $request->input('type', 'article');
-
-        if (empty($ids)) {
-            return back()->with('error', 'Please select at least one item.');
-        }
+        $validated = $request->validate([
+            'submission_ids' => 'required|array|min:1',
+            'submission_ids.*' => 'uuid',
+            'type' => 'nullable|in:article,issue',
+        ]);
+        $ids = $validated['submission_ids'];
+        $type = $validated['type'] ?? 'article';
 
         $batchId = (string) \Illuminate\Support\Str::uuid();
         $filename = 'crossref-' . $journal->path . '-' . now()->format('YmdHis') . '.xml';
 
         if ($type === 'issue') {
-            $issues = \App\Models\Issue::whereIn('id', $ids)->where('journal_id', $journal->id)->get();
-            $content = view('journal.tools.crossref_issue_xml', compact('issues', 'journal', 'batchId'))->render();
+            $issues = \App\Models\Issue::whereIn('id', $ids)
+                ->where('journal_id', $journal->id)
+                ->whereNotNull('doi')
+                ->where('doi', '!=', '')
+                ->get();
+
+            if ($issues->isEmpty()) {
+                return back()->with('error', 'No valid issues with assigned DOIs found for export.');
+            }
+
+            $xml = $service->generateIssueXml($issues, $journal, $batchId);
         } else {
             $submissions = \App\Models\Submission::whereIn('id', $ids)
                 ->where('journal_id', $journal->id)
-                ->with(['authors', 'issue', 'currentPublication.citations', 'currentPublication', 'galleys.file'])
-                ->get();
-            $content = view('journal.tools.crossref_xml', compact('submissions', 'journal', 'batchId'))->render();
-        }
+                ->with(['authors', 'issue', 'currentPublication.authors.user', 'currentPublication.citations', 'galleys.file'])
+                ->get()
+                ->filter(fn($sub) => $sub->currentPublication && !empty($sub->currentPublication->doi))
+                ->values();
 
-        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content);
-        $content = trim($content);
-        $xml = '<?xml version="1.0" encoding="utf-8"?>' . "\n" . $content;
+            if ($submissions->isEmpty()) {
+                return back()->with('error', 'No valid articles with assigned DOIs found for export.');
+            }
+
+            $xml = $service->generateXml($submissions, $journal, $batchId);
+        }
 
         if (ob_get_length()) ob_clean();
 
@@ -159,19 +189,21 @@ class CrossrefExportController extends Controller
     public function deposit(Request $request)
     {
         $journal = current_journal();
-        $ids = $request->input('submission_ids', []);
-        $type = $request->input('type', 'article');
+        $validated = $request->validate([
+            'submission_ids' => 'required|array|min:1',
+            'submission_ids.*' => 'uuid',
+            'type' => 'nullable|in:article,issue',
+        ]);
+        $ids = $validated['submission_ids'];
+        $type = $validated['type'] ?? 'article';
 
-        if (empty($ids)) {
-            return back()->with('error', 'Please select at least one item for deposit.');
-        }
-
-        $hasDepositorInfo = $journal->getSetting('crossref_depositor_name') 
-            && $journal->getSetting('crossref_depositor_email') 
-            && $journal->getSetting('crossref_username');
+        $hasDepositorInfo = $journal->getSetting('crossref_depositor_name')
+            && $journal->getSetting('crossref_depositor_email')
+            && $journal->getSetting('crossref_username')
+            && $journal->getSetting('crossref_password');
 
         if (!$hasDepositorInfo) {
-            return back()->with('error', 'Crossref username and depositor information must be configured first.');
+            return back()->with('error', 'Crossref depositor information, username, and password must be configured first.');
         }
 
         $invalidCount = 0;
@@ -183,7 +215,7 @@ class CrossrefExportController extends Controller
                     $invalidCount++;
                 }
             }
-            if ($invalidCount > 0 && $invalidCount == $issues->count()) {
+            if ($issues->isEmpty() || ($invalidCount > 0 && $invalidCount == $issues->count())) {
                 return back()->with('error', 'None of the selected issues have DOIs assigned.');
             }
             \App\Jobs\DepositCrossrefJob::dispatch($ids, $journal, 'issue');
@@ -195,7 +227,7 @@ class CrossrefExportController extends Controller
                     $invalidCount++;
                 }
             }
-            if ($invalidCount > 0 && $invalidCount == $submissions->count()) {
+            if ($submissions->isEmpty() || ($invalidCount > 0 && $invalidCount == $submissions->count())) {
                 return back()->with('error', 'None of the selected articles have DOIs assigned.');
             }
             \App\Jobs\DepositCrossrefJob::dispatch($ids, $journal, 'article');
@@ -208,8 +240,13 @@ class CrossrefExportController extends Controller
     public function syncStatus(Request $request, \App\Services\CrossrefDepositService $service)
     {
         $journal = current_journal();
-        $ids = $request->input('submission_ids', []);
-        $type = $request->input('type', 'article');
+        $validated = $request->validate([
+            'submission_ids' => 'nullable|array',
+            'submission_ids.*' => 'uuid',
+            'type' => 'nullable|in:article,issue',
+        ]);
+        $ids = $validated['submission_ids'] ?? [];
+        $type = $validated['type'] ?? 'article';
 
         $username = $journal->getSetting('crossref_username');
         $rawPassword = $journal->getSetting('crossref_password');

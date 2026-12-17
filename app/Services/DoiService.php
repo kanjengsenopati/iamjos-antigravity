@@ -313,7 +313,7 @@ class DoiService
      */
     public static function validatePrefix(string $prefix): bool
     {
-        return str_starts_with($prefix, '10.');
+        return (bool) preg_match('/^10\.\d{4,9}$/', trim($prefix));
     }
 
     /**
@@ -325,6 +325,11 @@ class DoiService
 
         return Publication::whereIn('submission_id', $submissionIds)
             ->whereNotNull('doi')
-            ->update(['doi' => null]);
+            ->update([
+                'doi' => null,
+                'doi_suffix' => null,
+                'doi_status' => 'not_deposited',
+                'crossref_batch_id' => null,
+            ]);
     }
 }

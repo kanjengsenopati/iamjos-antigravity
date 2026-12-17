@@ -2,15 +2,30 @@
 
 namespace App\Jobs;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Foundation\Queue\Queueable;
-
 use App\Models\Journal;
 use App\Services\CrossrefDepositService;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
-class DepositCrossrefJob implements ShouldQueue
+class DepositCrossrefJob implements ShouldQueue, ShouldBeUnique
 {
     use Queueable;
+
+    public int $tries = 3;
+
+    /**
+     * Exponential backoff in seconds between retries.
+     *
+     * @var array<int, int>
+     */
+    public array $backoff = [60, 300, 900];
+
+    public int $timeout = 120;
+
+    public int $uniqueFor = 300;
 
     public $submissionIds;
     public $journal;
@@ -22,9 +37,20 @@ class DepositCrossrefJob implements ShouldQueue
     public function __construct($ids, Journal $journal, $objectType = 'article')
     {
         $this->afterCommit = true;
-        $this->submissionIds = $ids; // Could be issue IDs if objectType is 'issue'
+        $this->submissionIds = array_values((array) $ids);
         $this->journal = $journal;
         $this->objectType = $objectType;
+    }
+
+    /**
+     * Prevent duplicate concurrent deposit jobs for the same batch & journal.
+     */
+    public function uniqueId(): string
+    {
+        $sortedIds = $this->submissionIds;
+        sort($sortedIds);
+
+        return 'crossref-deposit:' . $this->journal->id . ':' . $this->objectType . ':' . md5(implode(',', $sortedIds));
     }
 
     /**
@@ -33,9 +59,22 @@ class DepositCrossrefJob implements ShouldQueue
     public function handle(CrossrefDepositService $service): void
     {
         if ($this->objectType === 'issue') {
-            $service->depositIssues($this->submissionIds, $this->journal);
+            $service->depositIssues($this->submissionIds, $this->journal, true);
         } else {
-            $service->deposit($this->submissionIds, $this->journal);
+            $service->deposit($this->submissionIds, $this->journal, true);
         }
+    }
+
+    /**
+     * Handle permanent job failure after retries are exhausted.
+     */
+    public function failed(Throwable $exception): void
+    {
+        Log::channel('single')->error('[DepositCrossrefJob] Permanently failed after retries', [
+            'journal_id' => $this->journal->id ?? null,
+            'object_type' => $this->objectType,
+            'ids_count' => count((array) $this->submissionIds),
+            'error' => $exception->getMessage(),
+        ]);
     }
 }

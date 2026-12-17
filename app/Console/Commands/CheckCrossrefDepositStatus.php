@@ -37,11 +37,21 @@ class CheckCrossrefDepositStatus extends Command
      */
     public function handle(CrossrefDepositService $crossrefService)
     {
+        if (\App\Http\Middleware\StagingEnvironmentShield::isStaging() && !env('STAGING_ALLOW_CROSSREF_DEPOSIT', false)) {
+            $this->info('[STAGING SHIELD] Crossref status polling skipped in staging environment.');
+            Log::info('[STAGING SHIELD] Crossref status polling skipped in staging environment.');
+            return Command::SUCCESS;
+        }
+
         $this->info('Starting Crossref Deposit Status check...');
         $journals = Journal::all();
         $processedCount = 0;
 
         foreach ($journals as $journal) {
+            if (!$journal->getSetting('crossref_auto_poll_status')) {
+                continue;
+            }
+
             // Ambil kredensial sekali per journal
             $username = $journal->getSetting('crossref_username');
             $rawPassword = $journal->getSetting('crossref_password');
@@ -147,7 +157,7 @@ class CheckCrossrefDepositStatus extends Command
                                 'submission_id' => null,
                                 'status' => 'Failed',
                                 'crossref_batch_id' => $issue->crossref_batch_id,
-                                'message' => substr($result['message'], 0, 500),
+                                'message' => substr('Crossref Error: ' . $result['message'], 0, 2000),
                             ]);
 
                             $this->error("Issue DOI {$issue->doi} FAILED. Logged rejection reason.");

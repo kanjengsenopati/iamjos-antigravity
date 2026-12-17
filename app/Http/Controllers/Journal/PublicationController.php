@@ -826,19 +826,37 @@ class PublicationController extends Controller
 
         $shouldPublishImmediately = $isIssuePublished || $dateInPastOrToday || $forceImmediate;
 
-        DB::transaction(function () use ($submission, $publication, $shouldPublishImmediately) {
+        DB::transaction(function () use ($submission, $publication, $shouldPublishImmediately, $currentJournal) {
             if ($shouldPublishImmediately) {
                 $pubDate = $publication->date_published ?? now();
                 $copyrightHolder = $publication->copyright_holder
                     ?: ($publication->authors()->first()?->name ?? $submission->author?->name);
                 $copyrightYear = $publication->copyright_year ?: (int) now()->format('Y');
 
-                $publication->update([
+                $pubUpdate = [
                     'status' => Publication::STATUS_PUBLISHED,
                     'date_published' => $pubDate,
                     'copyright_holder' => $copyrightHolder,
                     'copyright_year' => $copyrightYear,
-                ]);
+                ];
+
+                // Auto-assign Article DOI upon publishing if enabled in journal DOI settings (OJS 3.x behavior)
+                if (
+                    empty($publication->doi)
+                    && $currentJournal
+                    && $currentJournal->doi_enabled
+                    && in_array('articles', $currentJournal->doi_objects ?? [])
+                ) {
+                    $generatedDoi = \App\Services\DoiService::generateForPublication($publication, $currentJournal);
+                    if ($generatedDoi) {
+                        $pubUpdate['doi'] = $generatedDoi;
+                        if ($currentJournal->doi_prefix && str_starts_with($generatedDoi, $currentJournal->doi_prefix . '/')) {
+                            $pubUpdate['doi_suffix'] = substr($generatedDoi, strlen($currentJournal->doi_prefix) + 1);
+                        }
+                    }
+                }
+
+                $publication->update($pubUpdate);
 
                 $latestPublishedId = $submission->publications()
                     ->where('status', Publication::STATUS_PUBLISHED)
@@ -1025,6 +1043,8 @@ class PublicationController extends Controller
         $publication->update([
             'doi' => null,
             'doi_suffix' => null,
+            'doi_status' => 'not_deposited',
+            'crossref_batch_id' => null,
         ]);
         return response()->json([
             'success' => true,

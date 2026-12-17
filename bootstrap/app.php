@@ -62,7 +62,10 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withSchedule(function (Schedule $schedule) {
         $schedule->job(new \App\Jobs\ReviewerReminderJob)->dailyAt('08:00');
         
-        // Crossref DOI Status Polling — setiap 30 menit (dual registration dengan routes/console.php)
+        // Crossref Scheduled Auto-Deposit (OJS CrossrefInfoSender equivalent) — setiap jam
+        $schedule->command('crossref:deposit-pending')->hourly()->withoutOverlapping();
+
+        // Crossref DOI Status Polling — setiap 30 menit
         $schedule->command('crossref:check-status')->everyThirtyMinutes()->withoutOverlapping();
 
         // Google Scholar Watchdog — mingguan

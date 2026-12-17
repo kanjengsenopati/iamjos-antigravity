@@ -234,7 +234,7 @@ class CrossrefDepositTest extends TestCase
             'user',
             'pass',
             'depositor@iamjos.test',
-            true
+            false
         );
 
         $this->assertEquals('active', $result['status']);
@@ -328,6 +328,10 @@ class CrossrefDepositTest extends TestCase
     /** @test */
     public function artisan_command_polls_and_updates_submitted_dois()
     {
+        $this->journal->setSetting('crossref_test_mode', false);
+        $this->journal->setSetting('crossref_auto_poll_status', true);
+        $this->journal->save();
+
         [$submission, $publication] = $this->createTestArticle('Deep Learning in Biology', '10.1234/jct.v1i1.3', 'submitted');
         $publication->update(['crossref_batch_id' => 'batch-poll-1']);
 
@@ -348,6 +352,9 @@ class CrossrefDepositTest extends TestCase
     /** @test */
     public function manual_sync_status_action_in_controller_updates_dois()
     {
+        $this->journal->setSetting('crossref_test_mode', false);
+        $this->journal->save();
+
         [$submission, $publication] = $this->createTestArticle('Blockchain Research', '10.1234/jct.v1i1.4', 'submitted');
         $publication->update(['crossref_batch_id' => 'batch-sync-1']);
 
@@ -481,5 +488,190 @@ class CrossrefDepositTest extends TestCase
 
         $this->assertEquals('pending', $result['status']);
         $this->assertStringContainsString('Invalid username or password', $result['message']);
+    }
+
+    /** @test */
+    public function test_mode_never_queries_production_works_api()
+    {
+        $doi = '10.1234/jct.sandbox-only';
+        $batchId = 'batch-sandbox-1';
+
+        Http::fake([
+            'https://api.crossref.org/works/*' => Http::response(['status' => 'ok'], 200),
+            'https://test.crossref.org/servlet/submissionDownload*' => Http::response(
+                '<?xml version="1.0" encoding="UTF-8"?><doi_batch_diagnostic status="queued"></doi_batch_diagnostic>',
+                200
+            ),
+        ]);
+
+        $result = $this->service->checkDoiStatus(
+            $doi,
+            $batchId,
+            'iamjos_crossref_user',
+            'secret_pwd',
+            'depositor@iamjos.test',
+            true
+        );
+
+        $this->assertEquals('pending', $result['status']);
+        Http::assertNotSent(fn(Request $request) => str_contains($request->url(), 'api.crossref.org'));
+    }
+
+    /** @test */
+    public function saving_settings_without_new_password_preserves_existing_encrypted_password()
+    {
+        $this->journal->setSetting('crossref_password', encrypt('real_secret_pass'));
+        $this->journal->save();
+
+        $response = $this->actingAs($this->editor)
+            ->post(route('journal.settings.tools.crossref.save', $this->journal->slug), [
+                'depositor_name' => 'Updated Depositor',
+                'depositor_email' => 'updated@iamjos.test',
+                'username' => 'iamjos_crossref_user',
+                'password' => '',
+                'automatic_deposit' => '1',
+                'auto_poll_status' => '1',
+                'test_mode' => '1',
+            ]);
+
+        $response->assertRedirect();
+        $this->journal->refresh();
+        $this->assertEquals('real_secret_pass', decrypt($this->journal->getSetting('crossref_password')));
+    }
+
+    /** @test */
+    public function crossref_articles_tab_renders_failed_items_without_crash()
+    {
+        [$submission, $publication] = $this->createTestArticle('Failed Deposit Article', '10.1234/jct.failed.1', 'failed');
+        $publication->update(['crossref_batch_id' => 'batch-fail-1']);
+
+        CrossrefLog::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'journal_id' => $this->journal->id,
+            'submission_id' => $submission->id,
+            'status' => 'Failed',
+            'crossref_batch_id' => 'batch-fail-1',
+            'message' => "Line 1 'quote'\nLine 2 XML error",
+        ]);
+
+        $response = $this->actingAs($this->editor)
+            ->get(route('journal.settings.tools.crossref.index', [
+                'journal' => $this->journal->slug,
+                'tab' => 'articles',
+                'status' => 'failed',
+            ]));
+
+        $response->assertOk();
+        $response->assertSee('Failed Deposit Article');
+        $response->assertSee('data-error-msg=');
+    }
+
+    /** @test */
+    public function generated_xml_places_fundref_before_access_indicators_without_double_escaping_and_groups_multi_issue()
+    {
+        $issue2 = Issue::create([
+            'journal_id' => $this->journal->id,
+            'volume' => 2,
+            'number' => 3,
+            'year' => 2025,
+            'seq_id' => 202,
+            'doi' => '10.1234/jct.v2i3',
+            'doi_status' => 'not_deposited',
+            'is_published' => true,
+            'published_at' => now(),
+        ]);
+
+        [$sub1, $pub1] = $this->createTestArticle('Article Issue One', '10.1234/jct.v1i1.10');
+        $pub1->update([
+            'funding_info' => [
+                [
+                    'funder_name' => 'BRIN & Kemendikbud',
+                    'funder_doi' => '10.13039/501100011097',
+                    'award_number' => 'GRANT-A&B-2025',
+                ],
+            ],
+        ]);
+
+        [$sub2, $pub2] = $this->createTestArticle('Article Issue Two', '10.1234/jct.v2i3.20');
+        $sub2->update(['issue_id' => $issue2->id]);
+        $pub2->update(['issue_id' => $issue2->id]);
+
+        $submissions = Submission::whereIn('id', [$sub1->id, $sub2->id])
+            ->with(['authors', 'issue', 'currentPublication.authors.user', 'currentPublication.citations', 'galleys.file'])
+            ->get();
+
+        $xml = $this->service->generateXml($submissions, $this->journal, 'batch-xml-check');
+
+        // AUD-03: <fr:program> must appear BEFORE <ai:program>
+        $frPos = strpos($xml, '<fr:program');
+        $aiPos = strpos($xml, '<ai:program');
+        $this->assertNotFalse($frPos);
+        $this->assertNotFalse($aiPos);
+        $this->assertLessThan($aiPos, $frPos, '<fr:program> must precede <ai:program> per crossref5.3.1.xsd');
+
+        // AUD-13: No double escaping on award_number
+        $this->assertStringContainsString('GRANT-A&amp;B-2025', $xml);
+        $this->assertStringNotContainsString('&amp;amp;', $xml);
+
+        // AUD-04: Multi-issue batch emits 2 separate <journal> elements with their respective issue metadata
+        $this->assertEquals(2, substr_count($xml, '<journal>'));
+        $this->assertStringContainsString('<volume>1</volume>', $xml);
+        $this->assertStringContainsString('<volume>2</volume>', $xml);
+    }
+
+    /** @test */
+    public function published_article_metadata_update_marks_needs_sync_and_dispatches_redeposit()
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+
+        $this->journal->setSetting('crossref_automatic_deposit', true);
+        $this->journal->save();
+
+        [$submission, $publication] = $this->createTestArticle('Original Title', '10.1234/jct.resync.1', 'active');
+
+        $publication->update(['title' => 'Updated Corrected Title']);
+
+        $publication->refresh();
+        $this->assertEquals('needs_sync', $publication->doi_status);
+
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\DepositCrossrefJob::class);
+    }
+
+    /** @test */
+    public function scheduled_deposit_pending_command_queues_not_deposited_and_needs_sync_items()
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+
+        $this->journal->setSetting('crossref_automatic_deposit', true);
+        $this->journal->save();
+
+        [$subPending] = $this->createTestArticle('Pending Auto Deposit', '10.1234/jct.pending.1', 'not_deposited');
+
+        $this->artisan('crossref:deposit-pending')->assertExitCode(0);
+
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\DepositCrossrefJob::class, function ($job) use ($subPending) {
+            return $job->objectType === 'article' && in_array($subPending->id, $job->submissionIds, true);
+        });
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\DepositCrossrefJob::class, function ($job) {
+            return $job->objectType === 'issue' && in_array($this->issue->id, $job->submissionIds, true);
+        });
+    }
+
+    /** @test */
+    public function check_status_command_respects_auto_poll_disabled_setting()
+    {
+        $this->journal->setSetting('crossref_test_mode', false);
+        $this->journal->setSetting('crossref_auto_poll_status', false);
+        $this->journal->save();
+
+        [$submission, $publication] = $this->createTestArticle('Auto Poll Off Article', '10.1234/jct.poll.off', 'submitted');
+
+        Http::fake();
+
+        $this->artisan('crossref:check-status')->assertExitCode(0);
+
+        Http::assertNothingSent();
+        $publication->refresh();
+        $this->assertEquals('submitted', $publication->doi_status);
     }
 }

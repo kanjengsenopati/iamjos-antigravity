@@ -34,28 +34,31 @@ class CrossrefDepositService
     /**
      * Send XML to Crossref.
      */
-    public function deposit($submissionIds, Journal $journal)
+    public function deposit($submissionIds, Journal $journal, bool $rethrowTransient = false)
     {
-        $hasDepositorInfo = $journal->getSetting('crossref_depositor_name') 
-            && $journal->getSetting('crossref_depositor_email') 
-            && $journal->getSetting('crossref_username');
+        $hasDepositorInfo = $journal->getSetting('crossref_depositor_name')
+            && $journal->getSetting('crossref_depositor_email')
+            && $journal->getSetting('crossref_username')
+            && $journal->getSetting('crossref_password');
 
         if (!$hasDepositorInfo) {
             return [
                 'status' => 'Failed',
-                'message' => 'Crossref depositor info or username is missing.'
+                'message' => 'Crossref depositor info, username, or password is missing.'
             ];
         }
 
         $submissions = Submission::whereIn('id', (array) $submissionIds)
             ->where('journal_id', $journal->id)
-            ->with(['authors', 'issue', 'currentPublication.authors', 'currentPublication.citations', 'galleys.file'])
-            ->get();
+            ->with(['authors', 'issue', 'currentPublication.authors.user', 'currentPublication.citations', 'galleys.file'])
+            ->get()
+            ->filter(fn($sub) => $sub->currentPublication && !empty($sub->currentPublication->doi))
+            ->values();
 
         if ($submissions->isEmpty()) {
             return [
                 'status' => 'Failed',
-                'message' => 'No valid submissions found.'
+                'message' => 'No valid submissions with assigned DOIs found.'
             ];
         }
 
@@ -85,6 +88,7 @@ class CrossrefDepositService
             }
         }
 
+        $transientException = null;
         try {
             Log::channel('single')->info('[CrossrefDeposit] Starting deposit', [
                 'batch_id' => $batchId,
@@ -116,12 +120,18 @@ class CrossrefDepositService
                     ? 'Crossref rejected deposit: ' . $body
                     : 'HTTP Error ' . $response->status() . ': ' . $body;
                 Log::channel('single')->error('[CrossrefDeposit] HTTP Error / Deposit rejected', ['batch_id' => $batchId, 'status' => $response->status(), 'response' => $body]);
+
+                if ($rethrowTransient && $response->serverError()) {
+                    $transientException = new \RuntimeException($message);
+                }
             }
         } catch (\Exception $e) {
             $status = 'Failed';
             $message = 'Request failed: ' . $e->getMessage();
             Log::channel('single')->error('[CrossrefDeposit] Exception', ['batch_id' => $batchId, 'error' => $e->getMessage()]);
-            // No need to re-throw since we run synchronously and return the status directly to the controller
+            if ($rethrowTransient) {
+                $transientException = $e;
+            }
         }
 
         // Log the result
@@ -132,7 +142,7 @@ class CrossrefDepositService
                 'submission_id' => $submission->id,
                 'status' => $status,
                 'crossref_batch_id' => $batchId,
-                'message' => substr($message, 0, 500),
+                'message' => substr($message, 0, 2000),
             ]);
 
             // Update publication doi_status
@@ -150,6 +160,10 @@ class CrossrefDepositService
                     ]);
                 }
             }
+        }
+
+        if ($transientException) {
+            throw $transientException;
         }
 
         return [
@@ -177,22 +191,25 @@ class CrossrefDepositService
     /**
      * Send Issue XML to Crossref.
      */
-    public function depositIssues($issueIds, Journal $journal)
+    public function depositIssues($issueIds, Journal $journal, bool $rethrowTransient = false)
     {
-        $hasDepositorInfo = $journal->getSetting('crossref_depositor_name') 
-            && $journal->getSetting('crossref_depositor_email') 
-            && $journal->getSetting('crossref_username');
+        $hasDepositorInfo = $journal->getSetting('crossref_depositor_name')
+            && $journal->getSetting('crossref_depositor_email')
+            && $journal->getSetting('crossref_username')
+            && $journal->getSetting('crossref_password');
 
         if (!$hasDepositorInfo) {
-            return ['status' => 'Failed', 'message' => 'Crossref depositor info or username is missing.'];
+            return ['status' => 'Failed', 'message' => 'Crossref depositor info, username, or password is missing.'];
         }
 
         $issues = \App\Models\Issue::whereIn('id', (array) $issueIds)
             ->where('journal_id', $journal->id)
+            ->whereNotNull('doi')
+            ->where('doi', '!=', '')
             ->get();
 
         if ($issues->isEmpty()) {
-            return ['status' => 'Failed', 'message' => 'No valid issues found.'];
+            return ['status' => 'Failed', 'message' => 'No valid issues with assigned DOIs found.'];
         }
 
         // Fix: Generate batch ID once and pass it to both XML generator and database
@@ -219,6 +236,7 @@ class CrossrefDepositService
             }
         }
 
+        $transientException = null;
         try {
             Log::channel('single')->info('[CrossrefDeposit-Issue] Starting deposit', [
                 'batch_id' => $batchId,
@@ -250,11 +268,18 @@ class CrossrefDepositService
                     ? 'Crossref rejected deposit: ' . $body
                     : 'HTTP Error ' . $response->status() . ': ' . $body;
                 Log::channel('single')->error('[CrossrefDeposit-Issue] HTTP Error / Deposit rejected', ['batch_id' => $batchId, 'status' => $response->status(), 'response' => $body]);
+
+                if ($rethrowTransient && $response->serverError()) {
+                    $transientException = new \RuntimeException($message);
+                }
             }
         } catch (\Exception $e) {
             $status = 'Failed';
             $message = 'Request failed: ' . $e->getMessage();
             Log::channel('single')->error('[CrossrefDeposit-Issue] Exception', ['batch_id' => $batchId, 'error' => $e->getMessage()]);
+            if ($rethrowTransient) {
+                $transientException = $e;
+            }
         }
 
         // Log the result and update issue status
@@ -265,7 +290,7 @@ class CrossrefDepositService
                 'submission_id' => null, // null for issues
                 'status' => $status,
                 'crossref_batch_id' => $batchId,
-                'message' => substr($message, 0, 500),
+                'message' => substr($message, 0, 2000),
             ]);
 
             if ($status === 'Success') {
@@ -279,6 +304,10 @@ class CrossrefDepositService
                     'crossref_batch_id' => $batchId
                 ]);
             }
+        }
+
+        if ($transientException) {
+            throw $transientException;
         }
 
         return ['status' => $status, 'message' => $message];
@@ -303,34 +332,39 @@ class CrossrefDepositService
         string $depositorEmail,
         bool $isTestMode = false
     ): array {
-        // =====================================================
-        // STRATEGY 1: Works API (Primary — OJS-style)
-        // Fix: Do not replace '/' with '%2F' when querying works API
-        // =====================================================
-        $apiBaseUrl = rtrim(Settings::system('crossref_api_base_url', 'https://api.crossref.org/works/'), '/') . '/';
+        // Normalize DOI (strip https://doi.org/ or doi: prefix)
         $cleanDoi = trim($doi);
         $cleanDoi = preg_replace('/^https?:\/\/(?:dx\.)?doi\.org\//i', '', $cleanDoi);
         $cleanDoi = preg_replace('/^doi:\s*/i', '', $cleanDoi);
         $cleanDoi = trim($cleanDoi);
-        $worksUrl = $apiBaseUrl . $cleanDoi;
 
-        try {
-            $worksResponse = Http::timeout(15)
-                ->withHeaders([
-                    'User-Agent' => 'IamJOS/1.0 (mailto:' . $depositorEmail . ')',
-                ])
-                ->get($worksUrl);
+        // =====================================================
+        // STRATEGY 1: Works API (Primary — Production ONLY)
+        // Never query production api.crossref.org when $isTestMode is true
+        // to avoid false-positive active status from live registry in sandbox.
+        // =====================================================
+        if (!$isTestMode) {
+            $apiBaseUrl = rtrim(Settings::system('crossref_api_base_url', 'https://api.crossref.org/works/'), '/') . '/';
+            $worksUrl = $apiBaseUrl . $cleanDoi;
 
-            if ($worksResponse->successful()) {
-                return [
-                    'status' => 'active',
-                    'source' => 'Works API',
-                    'message' => 'DOI is resolving successfully.',
-                    'detail' => 'confirmed',
-                ];
+            try {
+                $worksResponse = Http::timeout(15)
+                    ->withHeaders([
+                        'User-Agent' => 'IamJOS/1.0 (mailto:' . $depositorEmail . ')',
+                    ])
+                    ->get($worksUrl);
+
+                if ($worksResponse->successful()) {
+                    return [
+                        'status' => 'active',
+                        'source' => 'Works API',
+                        'message' => 'DOI is resolving successfully.',
+                        'detail' => 'confirmed',
+                    ];
+                }
+            } catch (\Exception $e) {
+                Log::warning("Works API check failed for DOI {$doi}: " . $e->getMessage());
             }
-        } catch (\Exception $e) {
-            Log::warning("Works API check failed for DOI {$doi}: " . $e->getMessage());
         }
 
         // =====================================================

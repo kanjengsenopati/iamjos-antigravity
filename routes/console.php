@@ -9,5 +9,5 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Mendaftarkan Command Crossref ke standar Cron Scheduler
-Schedule::command('crossref:check-status')->everyThirtyMinutes()->withoutOverlapping();
+// Crossref scheduled commands (crossref:deposit-pending & crossref:check-status)
+// are registered centrally in bootstrap/app.php to avoid duplicate scheduling.

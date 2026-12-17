@@ -393,6 +393,14 @@ class Submission extends Model
     }
 
     /**
+     * Get Crossref deposit logs for this submission.
+     */
+    public function crossrefLogs(): HasMany
+    {
+        return $this->hasMany(CrossrefLog::class, 'submission_id')->latest();
+    }
+
+    /**
      * Get the current publication instance (non-relationship accessor).
      * Use this method when you need the model instance directly.
      */

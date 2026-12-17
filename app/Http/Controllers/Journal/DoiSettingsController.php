@@ -54,8 +54,8 @@ class DoiSettingsController extends Controller
                 'string',
                 'max:255',
                 function ($attribute, $value, $fail) {
-                    if ($value && !str_starts_with($value, '10.')) {
-                        $fail('DOI prefix must start with "10."');
+                    if ($value && !preg_match('/^10\.\d{4,9}$/', trim($value))) {
+                        $fail('DOI prefix must match the valid Crossref format (e.g., 10.1234 or 10.12345).');
                     }
                 },
             ],
